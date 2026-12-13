@@ -1,6 +1,6 @@
-/.firebaserc  /404.html  404
 # Fichiers de référence qui n'ont pas à être servis sur Internet.
 /firestore.rules    /404.html   404!
+/.firebaserc       /404.html   404!
 /firebase.json      /404.html   404!
 /README.md          /404.html   404!
 /LISEZ-MOI.txt      /404.html   404!
