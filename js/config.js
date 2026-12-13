@@ -4,17 +4,17 @@
    l'authentification et les règles Firestore (firestore.rules).
    Tant que apiKey est vide, seule la démonstration est disponible. */
 export const FIREBASE = {
-  apiKey: '',
-  authDomain: '',
-  projectId: '',
-  storageBucket: '',
-  messagingSenderId: '',
-  appId: '',
+  apiKey: 'AIzaSyDkssnbdY5l7j7lVCJ9oQ270BRZ3M4UFQ0',
+  authDomain: 'db-meet-2fdd1.firebaseapp.com',
+  projectId: 'db-meet-2fdd1',
+  storageBucket: 'db-meet-2fdd1.firebasestorage.app',
+  messagingSenderId: '37270213205',
+  appId: '1:37270213205:web:104105eaea00cacdcb7adc',
 };
 
 export const APPLICATION = {
   nom: 'db_meet',
   editeur: 'D&B Informatique',
-  version: '1.1.1',
+  version: '1.2.0',
   support: 'https://dbinformatique.cm',
 };
