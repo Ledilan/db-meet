@@ -1,0 +1,49 @@
+# Construit l'application Android (APK) à partir de la PWA, avec Capacitor.
+# Déclenchement : manuel (onglet Actions → « APK Android » → Run workflow) ou à chaque push sur main.
+# L'APK est publié dans la release « apk » du dépôt (lien de téléchargement direct).
+name: APK Android
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['index.html', 'css/**', 'js/**', 'icones/**', 'manifest.webmanifest', 'capacitor.config.json', '.github/workflows/apk.yml']
+permissions:
+  contents: write
+concurrency: { group: apk, cancel-in-progress: true }
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - name: Fichiers web de l'application
+        run: |
+          mkdir -p www
+          cp -r index.html 404.html manifest.webmanifest css js icones www/
+      - name: Projet Android (Capacitor)
+        run: |
+          npm install --no-save @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7 @capacitor/assets@3
+          npx cap add android
+          mkdir -p assets && cp icones/icone-512.png assets/icon-only.png && cp icones/icone-512.png assets/icon-foreground.png
+          npx capacitor-assets generate --android --iconBackgroundColor '#262a6b' || echo "Icônes par défaut conservées"
+          npx cap sync android
+      - name: Numéro de version
+        run: |
+          V=$(grep -o "version: '[^']*'" js/config.js | cut -d"'" -f2)
+          sed -i "s/versionCode 1/versionCode ${GITHUB_RUN_NUMBER}/; s/versionName \"1.0\"/versionName \"${V}\"/" android/app/build.gradle
+          echo "VERSION=$V" >> $GITHUB_ENV
+      - name: Compilation de l'APK
+        working-directory: android
+        run: ./gradlew assembleDebug --no-daemon
+      - name: Publication
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          cp android/app/build/outputs/apk/debug/app-debug.apk db-meet.apk
+          gh release view apk >/dev/null 2>&1 || gh release create apk --title "Application Android db_meet" --notes "Télécharger db-meet.apk puis l'ouvrir sur le téléphone (autoriser l'installation depuis cette source)."
+          gh release upload apk db-meet.apk --clobber
+          gh release edit apk --notes "Version ${VERSION} (construction n° ${GITHUB_RUN_NUMBER}). Télécharger db-meet.apk puis l'ouvrir sur le téléphone (autoriser l'installation depuis cette source)."
+      - uses: actions/upload-artifact@v4
+        with: { name: db-meet-apk, path: db-meet.apk }

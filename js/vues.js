@@ -819,9 +819,9 @@ function carteAcces(c, demo) {
       <td>${ROLES[r.role] || r.role}</td><td>${r.id !== S.utilisateur.uid || demo ? h`<button class="lien" data-action="modifier-acces" data-id="${r.id}">Modifier</button>` : h`<span class="petit">vous</span>`}</td></tr>`)}</tbody></table>
     <h3 style="margin-top:14px">Invitations en attente</h3>
     ${inv.length ? h`<table><tbody>${inv.map(i => h`<tr><td><code>${i.id}</code><div class="petit">${ROLES[i.role]}${i.membreId ? ' · ' + nomMembre(i.membreId) : ''}</div></td>
-      <td><button class="lien" data-action="copier" data-texte="${lien(i.id)}">Copier le lien</button> · <button class="lien danger" data-action="annuler-invitation" data-id="${i.id}">Annuler</button></td></tr>`)}</tbody></table>` : h`<p class="petit">Aucune.</p>`}
+      <td><button class="lien" data-action="copier" data-texte="${lien(i.id)}">Copier le lien</button> · <button class="lien" data-action="copier" data-texte="${i.id}">Copier le code</button> · <button class="lien danger" data-action="annuler-invitation" data-id="${i.id}">Annuler</button></td></tr>`)}</tbody></table>` : h`<p class="petit">Aucune.</p>`}
     <p style="margin-top:10px"><button class="btn" data-action="inviter">+ Inviter un membre</button></p>
-    <p class="petit" style="margin-top:8px">Chaque invitation ne sert qu’une fois. Envoyez le lien par WhatsApp ou SMS à la personne concernée.</p></div>`;
+    <p class="petit" style="margin-top:8px">Chaque invitation ne sert qu’une fois. Envoyez le lien par WhatsApp ou SMS à la personne concernée. Avec l’application Android, la personne crée son compte puis saisit le code dans « Rejoindre ».</p></div>`;
 }
 
 Object.assign(ACTIONS, {
@@ -865,7 +865,7 @@ Object.assign(ACTIONS, {
     navigator.clipboard?.writeText(lien).catch(() => {});
   },
   async 'annuler-invitation'(el) { await S.moteur.annulerInvitation(S.aid, el.dataset.id); toast('Invitation annulée.'); },
-  copier(el) { navigator.clipboard?.writeText(el.dataset.texte).then(() => toast('Lien copié.'), () => toast(el.dataset.texte)); },
+  copier(el) { navigator.clipboard?.writeText(el.dataset.texte).then(() => toast('Copié.'), () => toast(el.dataset.texte)); },
   async 'modifier-acces'(el) {
     const r = ctx().roles.find(x => x.id === el.dataset.id);
     const v = await formulaire('Modifier l’accès', h`<p><b>${r.nom || r.email}</b></p>

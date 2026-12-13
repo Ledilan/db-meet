@@ -4,3 +4,6 @@ node_modules/
 /prive/
 *.local.json
 firestore-debug.log
+www/
+android/
+assets/

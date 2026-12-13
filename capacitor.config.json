@@ -1,0 +1,7 @@
+{
+  "appId": "cm.dbinformatique.meet",
+  "appName": "db_meet",
+  "webDir": "www",
+  "server": { "androidScheme": "https" },
+  "android": { "allowMixedContent": false }
+}

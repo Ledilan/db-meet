@@ -2,6 +2,7 @@
 /firestore.rules    /404.html   404!
 /.firebaserc       /404.html   404!
 /firebase.json      /404.html   404!
+/capacitor.config.json /404.html 404!
 /README.md          /404.html   404!
 /LISEZ-MOI.txt      /404.html   404!
 /docs/*             /404.html   404!

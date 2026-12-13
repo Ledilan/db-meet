@@ -403,6 +403,7 @@ document.addEventListener('submit', async e => {
 window.addEventListener('hashchange', rendre);
 
 function enregistrerServiceWorker() {
+  if (window.Capacitor?.isNativePlatform?.()) return; // application Android : les fichiers sont déjà dans l'APK
   if ('serviceWorker' in navigator && location.protocol === 'https:' || location.hostname === 'localhost') {
     navigator.serviceWorker?.register('sw.js').catch(() => {});
   }
