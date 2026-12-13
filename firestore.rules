@@ -1,0 +1,164 @@
+rules_version = '2';
+
+/* ══════════════════════════════════════════════════════════════════════
+   db_meet — règles de sécurité Cloud Firestore
+
+   Ces règles sont appliquées par le serveur de Google : elles ne peuvent pas
+   être contournées depuis le navigateur. Les boutons masqués dans
+   l'application ne sont qu'un confort ; la vraie protection est ici.
+
+   Principes
+   • Seuls les membres d'une association (document roles/{uid}) la voient.
+   • Chaque profil n'écrit que ce qui relève de sa fonction :
+       président(e)   : tout, y compris les paramètres et les accès ;
+       secrétaire     : réunions, présences, comptes rendus, résolutions, membres ;
+       trésorier(ère) : cotisations, caisses, prêts, validation des paiements, présences ;
+       commissaire    : lecture seule ;
+       membre         : lecture, et déclaration de ses propres paiements.
+   • On rejoint une association uniquement avec une invitation à usage unique.
+   • Une association suspendue par l'administrateur de la plateforme passe en lecture seule.
+   • Rien ne peut supprimer une association.
+
+   Publication : console Firebase → Firestore Database → Règles → coller → Publier
+   (ou « firebase deploy --only firestore:rules » avec firebase.json).
+   ══════════════════════════════════════════════════════════════════════ */
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function connecte() { return request.auth != null; }
+    function moi() { return request.auth.uid; }
+
+    function adminPlateforme() {
+      return connecte() && exists(/databases/$(database)/documents/plateforme/admins/liste/$(moi()));
+    }
+    function roleDoc(aid) { return /databases/$(database)/documents/associations/$(aid)/roles/$(moi()); }
+    function estMembre(aid) { return connecte() && exists(roleDoc(aid)); }
+    function aRole(aid, roles) { return estMembre(aid) && get(roleDoc(aid)).data.role in roles; }
+    function active(aid) {
+      return get(/databases/$(database)/documents/associations/$(aid)).data.get('statut', 'active') != 'suspendue';
+    }
+    function ecrit(aid, roles) { return aRole(aid, roles) && active(aid); }
+    function lecture(aid) { return estMembre(aid) || adminPlateforme(); }
+    function modifie() { return request.resource.data.diff(resource.data).affectedKeys(); }
+    function roleValide(r) { return r in ['president', 'secretaire', 'tresorier', 'commissaire', 'membre']; }
+
+    /* ── index personnel : la liste de mes associations ── */
+    match /utilisateurs/{uid} {
+      allow read, create, update: if connecte() && uid == moi();
+      allow delete: if false;
+    }
+
+    /* ── administrateurs de la plateforme (créés à la main dans la console) ── */
+    match /plateforme/admins/liste/{uid} {
+      allow read: if connecte() && uid == moi();
+      allow write: if false;
+    }
+
+    match /associations/{aid} {
+      allow read: if lecture(aid);
+
+      // Création : le créateur s'inscrit lui-même comme président dans le même lot.
+      allow create: if connecte()
+        && request.resource.data.creePar == moi()
+        && request.resource.data.statut == 'active'
+        && existsAfter(/databases/$(database)/documents/associations/$(aid)/roles/$(moi()));
+
+      allow update: if (ecrit(aid, ['president']) && modifie().hasOnly(['nom', 'parametres', 'caisses']))
+                    || (adminPlateforme() && modifie().hasOnly(['statut']));
+      allow delete: if false;
+
+      /* ── accès et profils ── */
+      match /roles/{uid} {
+        allow read: if lecture(aid);
+
+        allow create: if connecte() && uid == moi() && roleValide(request.resource.data.role) && (
+          // 1) fondateur, dans le lot qui crée l'association
+          (!exists(/databases/$(database)/documents/associations/$(aid))
+            && getAfter(/databases/$(database)/documents/associations/$(aid)).data.creePar == moi()
+            && request.resource.data.role == 'president')
+          ||
+          // 2) invitation valide, non utilisée, consommée dans le même lot
+          (request.resource.data.code is string
+            && get(/databases/$(database)/documents/associations/$(aid)/invitations/$(request.resource.data.code)).data.utilisePar == null
+            && getAfter(/databases/$(database)/documents/associations/$(aid)/invitations/$(request.resource.data.code)).data.utilisePar == moi()
+            && request.resource.data.role == get(/databases/$(database)/documents/associations/$(aid)/invitations/$(request.resource.data.code)).data.role
+            && request.resource.data.membreId == get(/databases/$(database)/documents/associations/$(aid)/invitations/$(request.resource.data.code)).data.membreId)
+        );
+
+        // Le président gère les autres comptes ; il ne peut pas changer son propre profil
+        // (évite qu'une association se retrouve sans président par erreur).
+        allow update: if ecrit(aid, ['president']) && uid != moi() && roleValide(request.resource.data.role);
+        allow delete: if (ecrit(aid, ['president']) && uid != moi()) || (connecte() && uid == moi());
+      }
+
+      /* ── invitations (le code partagé est « aid.secret ») ── */
+      match /invitations/{secret} {
+        allow get: if connecte();                       // il faut connaître le secret
+        allow list: if aRole(aid, ['president']);
+        allow create: if ecrit(aid, ['president'])
+          && request.resource.data.utilisePar == null
+          && roleValide(request.resource.data.role);
+        allow update: if connecte()
+          && resource.data.utilisePar == null
+          && request.resource.data.utilisePar == moi()
+          && modifie().hasOnly(['utilisePar', 'utiliseLe'])
+          && existsAfter(/databases/$(database)/documents/associations/$(aid)/roles/$(moi()));
+        allow delete: if aRole(aid, ['president']);
+      }
+
+      match /membres/{id} {
+        allow read: if lecture(aid);
+        allow create, update, delete: if ecrit(aid, ['president', 'secretaire']);
+      }
+
+      match /reunions/{id} {
+        allow read: if lecture(aid);
+        allow create, delete: if ecrit(aid, ['president', 'secretaire']);
+        allow update: if ecrit(aid, ['president', 'secretaire'])
+          || (ecrit(aid, ['tresorier']) && modifie().hasOnly(['presences', 'majPar', 'majLe']));
+      }
+
+      match /mouvements/{id} {
+        allow read: if lecture(aid);
+        allow create, update: if ecrit(aid, ['president', 'tresorier'])
+          && request.resource.data.montant is number
+          && request.resource.data.sens in ['entree', 'sortie', 'imputation']
+          && request.resource.data.caisse is string;
+        allow delete: if ecrit(aid, ['president', 'tresorier']);
+      }
+
+      match /emprunts/{id} {
+        allow read: if lecture(aid);
+        allow create, update: if ecrit(aid, ['president', 'tresorier'])
+          && request.resource.data.principal is number
+          && request.resource.data.principal >= 0;
+        allow delete: if ecrit(aid, ['president', 'tresorier']);
+      }
+
+      match /resolutions/{id} {
+        allow read: if lecture(aid);
+        allow create, update, delete: if ecrit(aid, ['president', 'secretaire']);
+      }
+
+      match /paiements/{id} {
+        allow read: if lecture(aid);
+        // Un membre déclare SES paiements ; le trésorier les valide ou les rejette.
+        allow create: if ecrit(aid, ['president', 'tresorier'])
+          || (estMembre(aid) && active(aid)
+              && request.resource.data.statut == 'declare'
+              && request.resource.data.declarePar == moi()
+              && request.resource.data.membreId != null
+              && request.resource.data.membreId == get(roleDoc(aid)).data.membreId
+              && request.resource.data.montant is number
+              && request.resource.data.montant > 0);
+        allow update, delete: if ecrit(aid, ['president', 'tresorier']);
+      }
+    }
+
+    // Tout le reste est refusé.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

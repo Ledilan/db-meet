@@ -1,0 +1,9 @@
+db_meet — dossier à héberger (Netlify)
+
+Application complète, sans compilation. Guide pas à pas : docs/DEPLOIEMENT.md.
+
+Avant la mise en ligne : remplir js/config.js avec la configuration Firebase,
+et publier firestore.rules dans la console Firebase.
+
+IMPORTANT : ce dépôt est public. N'y placez jamais de données réelles
+(cahiers transcrits, fichiers d'import, sauvegardes) ni de mots de passe ou clés.

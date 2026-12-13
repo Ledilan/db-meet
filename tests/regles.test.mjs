@@ -1,0 +1,117 @@
+/* Tests des règles Firestore contre l'émulateur : npm run test:regles */
+import { test, before, after, beforeEach } from 'node:test';
+import { readFileSync } from 'node:fs';
+import { initializeTestEnvironment, assertSucceeds, assertFails } from '@firebase/rules-unit-testing';
+import { doc, getDoc, setDoc, updateDoc, deleteDoc, writeBatch, collection, getDocs } from 'firebase/firestore';
+
+let env;
+const A = 'asso1';
+
+before(async () => {
+  env = await initializeTestEnvironment({
+    projectId: 'demo-dbmeet',
+    firestore: { rules: readFileSync(new URL('../firestore.rules', import.meta.url), 'utf8'), host: '127.0.0.1', port: 8085 },
+  });
+});
+after(async () => { await env?.cleanup(); });
+
+beforeEach(async () => {
+  await env.clearFirestore();
+  await env.withSecurityRulesDisabled(async c => {
+    const db = c.firestore();
+    await setDoc(doc(db, 'associations', A), { nom: 'Test', statut: 'active', creePar: 'pres' });
+    for (const [uid, role, membreId] of [['pres', 'president', 'm1'], ['sec', 'secretaire', 'm2'], ['tres', 'tresorier', 'm3'], ['mem', 'membre', 'm4'], ['com', 'commissaire', 'm5']])
+      await setDoc(doc(db, 'associations', A, 'roles', uid), { role, membreId });
+    await setDoc(doc(db, 'associations', A, 'reunions', 'r1'), { date: '2026-01-01', presences: {}, pv: '' });
+    await setDoc(doc(db, 'associations', A, 'invitations', 'secret1'), { role: 'membre', membreId: 'm9', utilisePar: null });
+    await setDoc(doc(db, 'plateforme', 'admins', 'liste', 'admin'), { ok: true });
+  });
+});
+
+const db = uid => (uid ? env.authenticatedContext(uid) : env.unauthenticatedContext()).firestore();
+const mvt = { montant: 1000, sens: 'entree', caisse: 'epargne', nature: 'cotisation', membreId: 'm4', reunionId: 'r1' };
+
+test('un inconnu ne voit rien', async () => {
+  await assertFails(getDoc(doc(db(null), 'associations', A)));
+  await assertFails(getDoc(doc(db('autre'), 'associations', A)));
+  await assertFails(getDocs(collection(db('autre'), 'associations', A, 'mouvements')));
+});
+
+test('un membre lit mais n’écrit pas les finances', async () => {
+  await assertSucceeds(getDoc(doc(db('mem'), 'associations', A)));
+  await assertSucceeds(getDocs(collection(db('mem'), 'associations', A, 'mouvements')));
+  await assertFails(setDoc(doc(db('mem'), 'associations', A, 'mouvements', 'x'), mvt));
+  await assertFails(setDoc(doc(db('com'), 'associations', A, 'mouvements', 'x'), mvt));
+});
+
+test('le trésorier saisit les cotisations, pas le secrétaire', async () => {
+  await assertSucceeds(setDoc(doc(db('tres'), 'associations', A, 'mouvements', 'x'), mvt));
+  await assertFails(setDoc(doc(db('sec'), 'associations', A, 'mouvements', 'y'), mvt));
+  await assertFails(setDoc(doc(db('tres'), 'associations', A, 'mouvements', 'z'), { ...mvt, sens: 'vol' }));
+});
+
+test('le trésorier ne modifie que les présences d’une réunion', async () => {
+  await assertSucceeds(updateDoc(doc(db('tres'), 'associations', A, 'reunions', 'r1'), { presences: { m1: 'present' } }));
+  await assertFails(updateDoc(doc(db('tres'), 'associations', A, 'reunions', 'r1'), { pv: 'modifié' }));
+  await assertSucceeds(updateDoc(doc(db('sec'), 'associations', A, 'reunions', 'r1'), { pv: 'modifié' }));
+});
+
+test('un membre déclare seulement ses propres paiements', async () => {
+  const p = { membreId: 'm4', montant: 5000, statut: 'declare', declarePar: 'mem', caisse: 'secours' };
+  await assertSucceeds(setDoc(doc(db('mem'), 'associations', A, 'paiements', 'p1'), p));
+  await assertFails(setDoc(doc(db('mem'), 'associations', A, 'paiements', 'p2'), { ...p, membreId: 'm1' }));
+  await assertFails(setDoc(doc(db('mem'), 'associations', A, 'paiements', 'p3'), { ...p, statut: 'valide' }));
+  await assertFails(updateDoc(doc(db('mem'), 'associations', A, 'paiements', 'p1'), { statut: 'valide' }));
+  await assertSucceeds(updateDoc(doc(db('tres'), 'associations', A, 'paiements', 'p1'), { statut: 'valide' }));
+});
+
+test('seul le président gère les accès et les paramètres', async () => {
+  await assertFails(updateDoc(doc(db('sec'), 'associations', A, 'roles', 'mem'), { role: 'tresorier' }));
+  await assertFails(updateDoc(doc(db('mem'), 'associations', A, 'roles', 'mem'), { role: 'president' }));
+  await assertSucceeds(updateDoc(doc(db('pres'), 'associations', A, 'roles', 'mem'), { role: 'tresorier' }));
+  await assertFails(updateDoc(doc(db('pres'), 'associations', A, 'roles', 'pres'), { role: 'membre' }));
+  await assertFails(updateDoc(doc(db('tres'), 'associations', A), { nom: 'Piraté' }));
+  await assertSucceeds(updateDoc(doc(db('pres'), 'associations', A), { nom: 'Nouveau nom' }));
+  await assertFails(updateDoc(doc(db('pres'), 'associations', A), { statut: 'suspendue' }));
+});
+
+test('rejoindre avec une invitation valide, une seule fois', async () => {
+  const rejoindre = (uid, extra = {}) => {
+    const d = db(uid);
+    const b = writeBatch(d);
+    b.update(doc(d, 'associations', A, 'invitations', 'secret1'), { utilisePar: uid });
+    b.set(doc(d, 'associations', A, 'roles', uid), { role: 'membre', membreId: 'm9', code: 'secret1', ...extra });
+    return b.commit();
+  };
+  await assertFails(rejoindre('nouveau', { role: 'president' }));
+  await assertSucceeds(rejoindre('nouveau'));
+  await assertFails(rejoindre('second'));
+  await assertSucceeds(getDoc(doc(db('nouveau'), 'associations', A)));
+});
+
+test('on ne peut pas s’attribuer un rôle sans invitation', async () => {
+  await assertFails(setDoc(doc(db('pirate'), 'associations', A, 'roles', 'pirate'), { role: 'president' }));
+});
+
+test('créer une association fait de soi le président', async () => {
+  const d = db('fondateur');
+  const b = writeBatch(d);
+  b.set(doc(d, 'associations', 'neuve'), { nom: 'Neuve', statut: 'active', creePar: 'fondateur' });
+  b.set(doc(d, 'associations', 'neuve', 'roles', 'fondateur'), { role: 'president' });
+  b.set(doc(d, 'utilisateurs', 'fondateur'), { associations: { neuve: { nom: 'Neuve' } } }, { merge: true });
+  await assertSucceeds(b.commit());
+  // impossible de s'ajouter président d'une association existante
+  const d2 = db('intrus');
+  await assertFails(setDoc(doc(d2, 'associations', A, 'roles', 'intrus'), { role: 'president' }));
+});
+
+test('association suspendue : lecture seule ; seul l’admin change le statut', async () => {
+  await assertSucceeds(updateDoc(doc(db('admin'), 'associations', A), { statut: 'suspendue' }));
+  await assertFails(setDoc(doc(db('tres'), 'associations', A, 'mouvements', 'x'), mvt));
+  await assertSucceeds(getDoc(doc(db('mem'), 'associations', A)));
+  await assertSucceeds(getDoc(doc(db('admin'), 'associations', A)));
+});
+
+test('personne ne supprime une association', async () => {
+  await assertFails(deleteDoc(doc(db('pres'), 'associations', A)));
+});
