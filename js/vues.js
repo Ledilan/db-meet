@@ -4,6 +4,7 @@ import { S, ctx, droit, role, monRole, fmt, nomMembre, nomCaisse, aller, lienSur
 import {
   NATURES, ROLES, format, soldesCaisses, compteMembre, situationEmprunt, montantEmpruntable,
   bilanPresences, rapportReunion, tableauDeBord, arrieres, repartir, aujourdhui, versCSV, verifierImport,
+  calculCassation, operationsCassation, REPARTITIONS, PARAMETRES_PAR_DEFAUT,
 } from './calculs.js';
 import { h, brut, dateFr, toast, formulaire, confirmer, options, telecharger, graphiqueBarres } from './ui.js';
 import { nouvelId } from './donnees.js';
@@ -739,7 +740,7 @@ VUES.rapports = (annee = String(new Date().getFullYear())) => {
   const somme = (l, f) => l.reduce((s, x) => s + f(x), 0);
   return h`<div class="entete"><div><h1>Rapport d’activités ${annee}</h1><p class="petit">${c.asso.nom} · généré le ${dateFr(aujourdhui())}</p></div>
     <div class="actions"><select data-change="annee-rapport" aria-label="Année">${options(annees.map(a => [a, a]), annee)}</select>
-    <button class="btn sec" data-action="imprimer">Imprimer / PDF</button><button class="btn sec" data-action="csv-rapport" data-annee="${annee}">CSV</button></div></div>
+    <a class="btn sec" href="#/cassation/${annee}">Cassation ${annee}</a><button class="btn sec" data-action="imprimer">Imprimer / PDF</button><button class="btn sec" data-action="csv-rapport" data-annee="${annee}">CSV</button></div></div>
   <div class="tuiles">
     <div class="tuile"><small>Réunions tenues</small><b>${tb.nbReunions}</b><span>${tb.tauxPresence === null ? 'présences non relevées' : 'présence moyenne ' + Math.round(tb.tauxPresence * 100) + ' %'}</span></div>
     <div class="tuile"><small>Total collecté</small><b>${fmt(tb.collecte)}</b><span>toutes caisses</span></div>
@@ -786,6 +787,13 @@ VUES.parametres = () => {
       <label>Caisse qui finance les prêts<select name="caissePrets" ${edP ? '' : brut('disabled')}>${options(c.caisses.map(k => [k.id, k.nom]), p.caissePrets)}</select></label>
       <div class="ligne-form"><label>Numéro MTN MoMo<input name="numeroMomo" value="${p.numeroMomo || ''}" ${edP ? '' : brut('disabled')}></label><label>Numéro Orange Money<input name="numeroOM" value="${p.numeroOM || ''}" ${edP ? '' : brut('disabled')}></label></div>
       <label>Nom du titulaire des numéros<input name="titulairePaiement" value="${p.titulairePaiement || ''}" ${edP ? '' : brut('disabled')}></label>
+      <h3 style="margin-top:14px">Cassation de l’épargne (31 décembre)</h3>
+      <label class="case"><input type="checkbox" name="casActive" ${p.cassation?.active ? brut('checked') : ''} ${edP ? '' : brut('disabled')}> L’association fait une cassation chaque fin d’année</label>
+      <div class="ligne-form"><label>Part remise aux membres (%)<input name="casPart" inputmode="decimal" value="${Math.round(((p.cassation?.partRemise ?? 2 / 3)) * 1000) / 10}" ${edP ? '' : brut('disabled')}></label>
+      <label>Caisse épargne<select name="casEpargne" ${edP ? '' : brut('disabled')}>${options(c.caisses.map(k => [k.id, k.nom]), p.cassation?.caisseEpargne || 'epargne')}</select></label>
+      <label>Caisse des intérêts<select name="casInterets" ${edP ? '' : brut('disabled')}>${options(c.caisses.map(k => [k.id, k.nom]), p.cassation?.caisseInterets || 'interet')}</select></label></div>
+      <label>Partage des intérêts<select name="casRepartition" ${edP ? '' : brut('disabled')}>${options(Object.entries(REPARTITIONS), p.cassation?.repartition || 'ponderee_mensuelle')}</select></label>
+      <label class="case"><input type="checkbox" name="casDettes" ${p.cassation?.deduireDettes ?? true ? brut('checked') : ''} ${edP ? '' : brut('disabled')}> Retenir les prêts et intérêts non payés sur ce qui est remis</label>
       <label>Ordre du jour par défaut (un point par ligne)<textarea name="odj" ${edP ? '' : brut('disabled')}>${(p.ordreDuJour || ODJ_DEFAUT).join('\n')}</textarea></label>
       ${edP ? h`<button class="btn">Enregistrer</button>` : ''}
     </form></div>
@@ -822,7 +830,9 @@ Object.assign(ACTIONS, {
       nom: f.nom.value.trim(),
       parametres: { ...c.parametres, devise: f.devise.value.trim() || 'FCFA', plat: Math.round(n(f.plat.value)), tauxInteret: n(f.tauxInteret.value), ratioEmpruntable: ratio,
         caissePrets: f.caissePrets.value, numeroMomo: f.numeroMomo.value.trim(), numeroOM: f.numeroOM.value.trim(), titulairePaiement: f.titulairePaiement.value.trim(),
-        ordreDuJour: f.odj.value.split('\n').map(s => s.trim()).filter(Boolean) },
+        ordreDuJour: f.odj.value.split('\n').map(s => s.trim()).filter(Boolean),
+        cassation: { active: f.casActive.checked, partRemise: Math.min(100, Math.max(0, n(f.casPart.value))) / 100, repartition: f.casRepartition.value,
+          deduireDettes: f.casDettes.checked, caisseEpargne: f.casEpargne.value, caisseInterets: f.casInterets.value } },
     });
     toast('Paramètres enregistrés.');
   },
@@ -894,5 +904,74 @@ Object.assign(ACTIONS, {
     await lot(ops);
     el.value = '';
     toast('Import terminé.');
+  },
+});
+
+/* ═══════════════════════════ CASSATION ═══════════════════════════ */
+const regleCassation = () => ({ ...PARAMETRES_PAR_DEFAUT.cassation, ...(ctx().parametres.cassation || {}) });
+
+VUES.cassation = (annee = String(new Date().getFullYear())) => {
+  const c = ctx();
+  const regle = regleCassation();
+  const cas = calculCassation(c, annee, regle);
+  const ed = peutEcrire('finances') && peutEcrire('emprunts');
+  const pct = (Math.round(regle.partRemise * 1000) / 10).toLocaleString('fr-FR');
+  const pctReste = (Math.round((1 - regle.partRemise) * 1000) / 10).toLocaleString('fr-FR');
+  const annees = [...new Set([annee, String(new Date().getFullYear()), ...c.reunions.map(r => (r.date || '').slice(0, 4))].filter(Boolean))].sort().reverse();
+  const T = cas.totaux;
+  return h`<div class="entete"><div><h1>Cassation de l’épargne ${annee}</h1>
+    <p class="petit">Au 31/12/${annee} : ${pct} % de l’épargne remis à chacun avec sa part des intérêts, ${pctReste} % reconduit pour ${+annee + 1}.</p></div>
+    <div class="actions"><select data-change="annee-cassation" aria-label="Année">${options(annees.map(a => [a, a]), annee)}</select>
+    <button class="btn sec" data-action="imprimer">Imprimer / PDF</button><button class="btn sec" data-action="csv-cassation" data-annee="${annee}">CSV</button>
+    ${ed && !cas.deja && regle.active ? h`<button class="btn" data-action="enregistrer-cassation" data-annee="${annee}">Enregistrer la cassation</button>` : ''}
+    ${ed && cas.deja ? h`<button class="btn danger" data-action="annuler-cassation" data-annee="${annee}">Annuler la cassation enregistrée</button>` : ''}</div></div>
+  ${!regle.active ? h`<div class="bandeau warn">La cassation n’est pas activée pour cette association : ce tableau est une simulation. Le président l’active dans <a href="#/parametres">Paramètres</a>.</div>` : ''}
+  ${cas.deja ? h`<div class="bandeau info">La cassation ${annee} est enregistrée : les remises figurent dans les caisses au 31/12/${annee}. Le tableau ci-dessous montre le calcul.</div>` : ''}
+  <div class="tuiles">
+    <div class="tuile"><small>Épargne au 31/12</small><b>${fmt(T.epargne)}</b><span>${cas.lignes.filter(l => l.epargne > 0).length} épargnants</span></div>
+    <div class="tuile"><small>Remis (${pct} %)</small><b>${fmt(T.remise)}</b><span>reconduit ${fmtc(T.reconduit)}</span></div>
+    <div class="tuile"><small>Intérêts partagés</small><b>${fmt(T.benefice)}</b><span>sur ${fmtc(cas.interetsAPartager)} produits</span></div>
+    <div class="tuile"><small>Dettes retenues</small><b>${fmt(T.interetRetenu + T.pretRetenu)}</b><span>prêts ${fmtc(T.pretRetenu)} · intérêts ${fmtc(T.interetRetenu)}</span></div>
+    <div class="tuile"><small>Net à remettre</small><b>${fmt(T.net)}</b><span>en espèces ou Mobile Money</span></div>
+  </div>
+  <div class="carte defile"><h2>Détail par membre</h2>
+  ${cas.lignes.length ? h`<table><thead><tr><th>Membre</th><th class="num">Épargne</th><th class="num">Remis ${pct} %</th><th class="num">Reconduit</th><th class="num">Bénéfice</th><th class="num">Dette prêt</th><th class="num">Dette intérêt</th><th class="num">Net à remettre</th></tr></thead><tbody>
+    ${cas.lignes.map(l => h`<tr class="cliquable" data-lien="#/membre/${l.membre.id}"><td>${l.membre.appellation || l.membre.nom}</td><td class="num">${fmtc(l.epargne)}</td><td class="num">${fmtc(l.remise)}</td><td class="num">${fmtc(l.reconduit)}</td>
+      <td class="num">${fmtc(l.benefice)}</td><td class="num ${l.pretRetenu ? 'neg' : ''}">${l.pretRetenu ? '−' + fmtc(l.pretRetenu) : ''}${l.dettePret > l.pretRetenu ? h`<div class="petit">reste dû ${fmtc(l.dettePret - l.pretRetenu)}</div>` : ''}</td>
+      <td class="num ${l.interetRetenu ? 'neg' : ''}">${l.interetRetenu ? '−' + fmtc(l.interetRetenu) : ''}${l.detteInteret > l.interetRetenu ? h`<div class="petit">reste dû ${fmtc(l.detteInteret - l.interetRetenu)}</div>` : ''}</td><td class="num"><b>${fmtc(l.net)}</b></td></tr>`)}
+    <tr class="total"><td>Total</td><td class="num">${fmtc(T.epargne)}</td><td class="num">${fmtc(T.remise)}</td><td class="num">${fmtc(T.reconduit)}</td><td class="num">${fmtc(T.benefice)}</td><td class="num">${fmtc(T.pretRetenu)}</td><td class="num">${fmtc(T.interetRetenu)}</td><td class="num">${fmtc(T.net)}</td></tr>
+  </tbody></table>` : h`<p class="vide">Aucune épargne enregistrée pour ${annee}.</p>`}</div>
+  <div class="grille g2"><div class="carte"><h2>Intérêts produits par mois</h2><table><tbody>
+    ${cas.interetsMois.map((v, k) => v ? h`<tr><td>${new Date(2000, k, 1).toLocaleDateString('fr-FR', { month: 'long' })}</td><td class="num">${fmtc(v)}</td></tr>` : '')}
+    <tr class="total"><td>Total</td><td class="num">${fmtc(cas.interetsAPartager)}</td></tr></tbody></table>
+    <p class="petit" style="margin-top:6px">Décembre comprend les intérêts dus retenus lors de la cassation.</p></div>
+  <div class="carte"><h2>Règle appliquée</h2><p>${REPARTITIONS[regle.repartition] || regle.repartition}.</p>
+    <p style="margin-top:6px">Part remise : <b>${pct} %</b> · reconduite : <b>${pctReste} %</b>.</p>
+    <p style="margin-top:6px">${regle.deduireDettes ? 'Les prêts et intérêts non remboursés sont retenus sur ce qui revient au membre.' : 'Les dettes ne sont pas retenues.'}</p>
+    <p class="petit" style="margin-top:8px">L’épargne de chacun comprend ses versements et le report de l’année précédente ; les remboursements de prêt n’en font pas partie. Les montants sont arrondis au franc inférieur ; les restes d’arrondi demeurent dans la caisse.</p></div></div>`;
+};
+
+Object.assign(ACTIONS, {
+  'annee-cassation'(el) { aller('#/cassation/' + el.value); },
+  'csv-cassation'(el) {
+    const cas = calculCassation(ctx(), el.dataset.annee, regleCassation());
+    telecharger(`cassation_${el.dataset.annee}.csv`, versCSV(cas.lignes, [
+      { titre: 'Membre', val: l => l.membre.nom }, { titre: 'Épargne', val: 'epargne' }, { titre: 'Remis', val: 'remise' }, { titre: 'Reconduit', val: 'reconduit' },
+      { titre: 'Bénéfice', val: 'benefice' }, { titre: 'Prêt retenu', val: 'pretRetenu' }, { titre: 'Intérêt retenu', val: 'interetRetenu' }, { titre: 'Net à remettre', val: 'net' },
+    ]));
+  },
+  async 'enregistrer-cassation'(el) {
+    const a = el.dataset.annee;
+    const cas = calculCassation(ctx(), a, regleCassation());
+    if (!(await confirmer(`Enregistrer la cassation ${a}`, `${fmt(cas.totaux.net)} seront inscrits comme remis aux membres au 31/12/${a}, et les dettes retenues seront soldées d’autant. Vous pourrez annuler tant que l’année suivante n’a pas commencé.`, 'Enregistrer'))) return;
+    await lot(operationsCassation(cas).map(doc => ({ col: 'mouvements', doc })));
+    toast('Cassation enregistrée.');
+  },
+  async 'annuler-cassation'(el) {
+    const a = el.dataset.annee;
+    const ids = ctx().mouvements.filter(m => (m.id || '').startsWith(`cas_${a}_`)).map(m => m.id);
+    if (!(await confirmer(`Annuler la cassation ${a}`, `${ids.length} opérations de cassation seront supprimées.`, 'Annuler la cassation'))) return;
+    await lot(ids.map(id => ({ col: 'mouvements', id, supprimer: true })));
+    toast('Cassation annulée.');
   },
 });

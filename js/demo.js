@@ -40,7 +40,8 @@ export function donneesDemo() {
   const mv = o => { const id = 'mv' + String(++k).padStart(4, '0'); mouvements[id] = { id, mode: 'especes', ...o }; };
 
   /* Situation de départ : soldes reportés de l'année précédente. */
-  mv({ reunionId: 'r1', date: DATES[0], caisse: 'epargne', montant: 180000, sens: 'entree', nature: 'report', motif: 'Report du solde au 31/12/2025' });
+  /* Épargne reconduite de l'année précédente (le tiers laissé à la cassation), membre par membre. */
+  MEMBRES.forEach(([id, , , cat], i) => mv({ reunionId: 'r1', date: DATES[0], membreId: id, caisse: 'epargne', montant: cat === 'titulaire' ? 12000 + (i % 4) * 3000 : 2000, sens: 'entree', nature: 'report', motif: 'Épargne reconduite (1/3 de la cassation 2025)' }));
   mv({ reunionId: 'r1', date: DATES[0], caisse: 'secours', montant: 45000, sens: 'entree', nature: 'report', motif: 'Report du solde au 31/12/2025' });
   ['m03', 'm05', 'm08', 'm09'].forEach((m, i) =>
     mv({ reunionId: 'r1', date: DATES[0], membreId: m, caisse: 'secours', montant: [6000, 9500, 4000, 12000][i], sens: 'imputation', nature: 'report', motif: 'Arriéré de secours reporté' }));
@@ -105,7 +106,7 @@ export function donneesDemo() {
   return {
     profil: 'president',
     profilsMembres: { president: 'm03', secretaire: 'm04', tresorier: 'm05', commissaire: 'm08', membre: 'm09' },
-    asso: { id: aid, nom: 'Famille Exemple (démonstration)', statut: 'active', parametres: PARAMETRES_PAR_DEFAUT, caisses: CAISSES_PAR_DEFAUT },
+    asso: { id: aid, nom: 'Famille Exemple (démonstration)', statut: 'active', parametres: { ...PARAMETRES_PAR_DEFAUT, cassation: { ...PARAMETRES_PAR_DEFAUT.cassation, active: true } }, caisses: CAISSES_PAR_DEFAUT },
     membres, reunions, mouvements, emprunts, resolutions, paiements,
     roles: { 'demo-president': { id: 'demo-president', role: 'president', nom: 'Profil président', membreId: 'm03' } },
     invitations: {},

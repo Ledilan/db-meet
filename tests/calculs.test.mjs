@@ -103,3 +103,44 @@ test('la démonstration est cohérente et le tableau de bord se calcule', () => 
   const r = rapportReunion(ctx.reunions.find(x => x.id === 'r2'), ctx);
   assert.ok(r.entreeDuJour > 0);
 });
+
+import { calculCassation, operationsCassation, epargneMembre } from '../js/calculs.js';
+
+test('cassation pondérée mois par mois (règle 2/3 – 1/3)', () => {
+  // A épargne 3 000 dès janvier ; B épargne 3 000 seulement en juillet.
+  // 600 d'intérêts en mars → tout pour A ; 600 en août → partagé 50/50.
+  const mvts = [
+    { date: '2026-01-10', membreId: 'A', caisse: 'epargne', montant: 3000, sens: 'entree', nature: 'cotisation' },
+    { date: '2026-07-10', membreId: 'B', caisse: 'epargne', montant: 3000, sens: 'entree', nature: 'cotisation' },
+    { date: '2026-03-10', membreId: 'C', caisse: 'interet', montant: 600, sens: 'entree', nature: 'interet' },
+    { date: '2026-08-10', membreId: 'C', caisse: 'interet', montant: 600, sens: 'entree', nature: 'interet' },
+  ];
+  const ctx = { membres: [{ id: 'A' }, { id: 'B' }, { id: 'C' }], mouvements: mvts, emprunts: [] };
+  const c = calculCassation(ctx, '2026', { partRemise: 2 / 3, repartition: 'ponderee_mensuelle', deduireDettes: true });
+  const L = Object.fromEntries(c.lignes.map(l => [l.membre.id, l]));
+  assert.equal(L.A.remise, 2000);
+  assert.equal(L.A.reconduit, 1000);
+  assert.equal(L.A.benefice, 900);
+  assert.equal(L.B.benefice, 300);
+  assert.equal(c.totaux.benefice, 1200);
+  // Après enregistrement, il reste 1/3 comme base de l'année suivante.
+  const ops = operationsCassation(c);
+  assert.equal(epargneMembre('A', [...mvts, ...ops]), 1000);
+});
+
+test('cassation : la dette est retenue sur ce qui est remis', () => {
+  const mvts = [
+    { date: '2026-01-10', membreId: 'A', caisse: 'epargne', montant: 9000, sens: 'entree', nature: 'cotisation' },
+    { id: 'pr', date: '2026-02-10', membreId: 'A', caisse: 'epargne', montant: 5000, sens: 'sortie', nature: 'pret', empruntId: 'p' },
+  ];
+  const ctx = { membres: [{ id: 'A' }], mouvements: mvts, emprunts: [{ id: 'p', membreId: 'A', principal: 5000, interet: 150, date: '2026-02-10' }] };
+  const c = calculCassation(ctx, '2026', { partRemise: 2 / 3, repartition: 'ponderee_mensuelle', deduireDettes: true });
+  const l = c.lignes[0];
+  assert.equal(l.remise, 6000);
+  assert.equal(l.interetRetenu, 150);
+  assert.equal(l.benefice, 150, 'l’intérêt retenu est partagé (ici à lui seul)');
+  assert.equal(l.pretRetenu, 5000);
+  assert.equal(l.net, 6000 + 150 - 150 - 5000);
+  const ops = operationsCassation(c);
+  assert.equal(situationEmprunt(ctx.emprunts[0], [...mvts, ...ops]).statut, 'solde');
+});

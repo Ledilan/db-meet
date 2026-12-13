@@ -15,6 +15,6 @@ export const FIREBASE = {
 export const APPLICATION = {
   nom: 'db_meet',
   editeur: 'D&B Informatique',
-  version: '1.0.0',
+  version: '1.1.0',
   support: 'https://dbinformatique.cm',
 };

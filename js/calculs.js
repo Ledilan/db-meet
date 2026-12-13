@@ -23,6 +23,9 @@ export const NATURES = {
   imputation: 'Part imputée',
   report: 'Report de solde',
   ajustement: 'Ajustement',
+  cassation: 'Cassation : part d’épargne remise',
+  benefice: 'Cassation : bénéfice remis',
+  compensation: 'Cassation : dette retenue',
 };
 
 export const ROLES = {
@@ -62,6 +65,21 @@ export const PARAMETRES_PAR_DEFAUT = {
   tauxInteret: 3,          // % du principal, prélevé à l'octroi
   ratioEmpruntable: 2 / 3, // part de la caisse épargne que l'on peut prêter
   caissePrets: 'epargne',
+  cassation: {
+    active: false,
+    partRemise: 2 / 3,                  // part de l'épargne rendue à chaque membre ; le reste est reconduit
+    repartition: 'ponderee_mensuelle',  // 'ponderee_mensuelle' | 'solde_final' | 'egale' | 'aucune'
+    deduireDettes: true,                // prêt et intérêts non payés retenus sur ce qui est remis
+    caisseEpargne: 'epargne',
+    caisseInterets: 'interet',
+  },
+};
+
+export const REPARTITIONS = {
+  ponderee_mensuelle: 'Pondérée mois par mois : les intérêts de chaque mois sont partagés selon l’épargne cumulée de chacun ce mois-là',
+  solde_final: 'Selon l’épargne de chacun au jour de la cassation',
+  egale: 'Parts égales entre les épargnants',
+  aucune: 'Pas de partage des intérêts',
 };
 
 const n = v => (typeof v === 'number' && isFinite(v) ? v : Number(v) || 0);
@@ -265,4 +283,106 @@ export function verifierImport(d) {
     if (!(typeof m.montant === 'number' && isFinite(m.montant))) err.push(`Mouvement ${i + 1} : montant invalide.`);
   });
   return err.slice(0, 30);
+}
+
+/* ───────────── Cassation annuelle de l'épargne ─────────────
+   Chaque membre reçoit une part de son épargne (ex. 2/3), plus sa part des intérêts
+   produits par les prêts, moins ses dettes ; le reste de son épargne (ex. 1/3) est
+   reconduit comme base de l'année suivante. La formule est un réglage de l'association. */
+
+const NATURES_HORS_EPARGNE = ['remboursement', 'interet', 'compensation'];
+
+/* Épargne propre d'un membre à une date : ses versements (et reports) moins ce qui lui a été remis. */
+export function epargneMembre(membreId, mouvements, caisse = 'epargne', jusquau) {
+  let s = 0;
+  for (const m of mouvements) {
+    if (m.membreId !== membreId || m.caisse !== caisse) continue;
+    if (jusquau && (m.date || '') > jusquau) continue;
+    if (m.sens === 'entree' && !NATURES_HORS_EPARGNE.includes(m.nature)) s += n(m.montant);
+    else if (m.sens === 'sortie' && m.nature === 'cassation') s -= n(m.montant);
+  }
+  return s;
+}
+
+export function calculCassation(ctx, annee, regleSaisie) {
+  const regle = { ...PARAMETRES_PAR_DEFAUT.cassation, ...(regleSaisie || ctx.parametres?.cassation || {}) };
+  const { membres, mouvements, emprunts } = ctx;
+  const ce = regle.caisseEpargne, ci = regle.caisseInterets;
+  const fin = `${annee}-12-31`;
+  const ms = mouvements.filter(m => !(m.id || '').startsWith(`cas_${annee}_`)); // sans une cassation déjà enregistrée
+  const mois = Array.from({ length: 12 }, (_, i) => String(i + 1).padStart(2, '0'));
+
+  // Dettes de chacun à la date de la cassation.
+  const situations = emprunts.map(e => situationEmprunt(e, ms.filter(m => (m.date || '') <= fin)));
+  const detteDe = id => situations.filter(e => e.membreId === id && e.statut === 'en_cours' && (e.date || '') <= fin);
+
+  const lignes = membres.map(m => {
+    const epargne = epargneMembre(m.id, ms, ce, fin);
+    const remise = Math.max(0, Math.floor(epargne * n(regle.partRemise)));
+    const dettes = detteDe(m.id);
+    return {
+      membre: m, epargne, remise, reconduit: epargne - remise,
+      cumuls: mois.map(mm => Math.max(0, epargneMembre(m.id, ms, ce, `${annee}-${mm}-31`))),
+      detteInteret: dettes.reduce((s, e) => s + e.interetDu, 0),
+      dettePret: dettes.reduce((s, e) => s + e.reste, 0),
+      prets: dettes,
+    };
+  }).filter(l => l.epargne || l.detteInteret || l.dettePret);
+
+  // Intérêts encaissés chaque mois, plus les intérêts dus récupérés par retenue (comptés en décembre).
+  const interetsMois = mois.map(mm => ms.filter(m => m.caisse === ci && m.sens === 'entree' && m.nature === 'interet'
+    && (m.date || '').slice(0, 7) === `${annee}-${mm}`).reduce((s, m) => s + n(m.montant), 0));
+  if (regle.deduireDettes) for (const l of lignes) {
+    l.interetRetenu = Math.min(l.detteInteret, l.remise);
+    interetsMois[11] += l.interetRetenu;
+  } else lignes.forEach(l => (l.interetRetenu = 0));
+
+  // Partage des intérêts.
+  const parts = lignes.map(() => 0);
+  if (regle.repartition === 'ponderee_mensuelle') {
+    mois.forEach((_, k) => {
+      const total = lignes.reduce((s, l) => s + l.cumuls[k], 0);
+      if (total > 0) lignes.forEach((l, i) => (parts[i] += interetsMois[k] * l.cumuls[k] / total));
+    });
+  } else if (regle.repartition === 'solde_final' || regle.repartition === 'egale') {
+    const poids = lignes.map(l => (regle.repartition === 'egale' ? (l.epargne > 0 ? 1 : 0) : Math.max(0, l.epargne)));
+    const total = poids.reduce((s, x) => s + x, 0);
+    const pot = interetsMois.reduce((s, x) => s + x, 0);
+    if (total > 0) lignes.forEach((l, i) => (parts[i] = pot * poids[i] / total));
+  }
+  lignes.forEach((l, i) => {
+    l.benefice = Math.floor(parts[i]);
+    l.brut = l.remise + l.benefice;
+    l.pretRetenu = regle.deduireDettes ? Math.min(l.dettePret, Math.max(0, l.brut - l.interetRetenu)) : 0;
+    l.net = l.brut - l.interetRetenu - l.pretRetenu;
+  });
+  const somme = k => lignes.reduce((s, l) => s + (l[k] || 0), 0);
+  return {
+    annee, regle, lignes, interetsMois,
+    totaux: Object.fromEntries(['epargne', 'remise', 'reconduit', 'benefice', 'interetRetenu', 'pretRetenu', 'net', 'detteInteret', 'dettePret'].map(k => [k, somme(k)])),
+    interetsAPartager: interetsMois.reduce((s, x) => s + x, 0),
+    deja: mouvements.some(m => (m.id || '').startsWith(`cas_${annee}_`)),
+  };
+}
+
+/* Opérations à enregistrer pour une cassation (identifiants stables : on peut l'annuler et la refaire). */
+export function operationsCassation(c, reunionId = null) {
+  const { annee, regle } = c;
+  const date = `${annee}-12-31`;
+  const ops = [];
+  for (const l of c.lignes) {
+    const mid = l.membre.id;
+    const base = { reunionId, date, membreId: mid, mode: 'especes' };
+    if (l.remise) ops.push({ ...base, id: `cas_${annee}_${mid}_remise`, caisse: regle.caisseEpargne, montant: l.remise, sens: 'sortie', nature: 'cassation', motif: `Cassation ${annee} : ${Math.round(regle.partRemise * 100)} % de l’épargne remis` });
+    if (l.benefice) ops.push({ ...base, id: `cas_${annee}_${mid}_benef`, caisse: regle.caisseInterets, montant: l.benefice, sens: 'sortie', nature: 'benefice', motif: `Cassation ${annee} : part des intérêts` });
+    // Les dettes retenues sont des remboursements : le membre reçoit d'autant moins.
+    let resteI = l.interetRetenu, resteP = l.pretRetenu;
+    for (const e of l.prets) {
+      const i = Math.min(resteI, e.interetDu); resteI -= i;
+      if (i) ops.push({ ...base, id: `cas_${annee}_${mid}_int_${e.id}`, caisse: regle.caisseInterets, montant: i, sens: 'entree', nature: 'interet', empruntId: e.id, motif: `Cassation ${annee} : intérêt retenu` });
+      const p = Math.min(resteP, e.reste); resteP -= p;
+      if (p) ops.push({ ...base, id: `cas_${annee}_${mid}_rbt_${e.id}`, caisse: e.caisse || regle.caisseEpargne, montant: p, sens: 'entree', nature: 'remboursement', empruntId: e.id, motif: `Cassation ${annee} : prêt retenu` });
+    }
+  }
+  return ops;
 }

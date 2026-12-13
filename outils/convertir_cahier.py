@@ -21,6 +21,7 @@ se passent dans un fichier JSON facultatif (--complements).
 """
 import argparse
 import json
+import re
 import runpy
 import sys
 from datetime import date
@@ -72,7 +73,7 @@ def convertir(d, comp):
     reunion_du_pret = comp.get("reunion_du_pret", {})
     for pid, mid, octroi, principal, interet, duree, statut, rem in d["EMPRUNTS"]:
         rid = reunion_du_pret.get(pid)
-        dt = date_de.get(rid) or comp.get("date_pret", {}).get(pid) or (octroi if len(str(octroi)) == 10 else "2025-12-31")
+        dt = date_de.get(rid) or comp.get("date_pret", {}).get(pid) or (octroi if re.fullmatch(r"\d{4}-\d{2}-\d{2}", str(octroi)) else comp.get("date_prets_anterieurs", "2025-12-31"))
         emprunts.append({
             "id": pid, "membreId": mid, "reunionId": rid, "date": dt, "principal": principal, "interet": interet or 0,
             "echeance": comp.get("echeance", {}).get(pid, ""), "avaliste": comp.get("avaliste", {}).get(pid, ""),
@@ -117,10 +118,24 @@ def convertir(d, comp):
            nature="aide" if nature.lower().startswith("aide") else "ajustement",
            motif=motif + ("" if fiab == "Bonne" else f" (fiabilité {fiab.lower()})"))
 
-    # Reports d'ouverture (soldes de caisse connus au début de la période)
+    # Épargne reconduite par membre (la part laissée à la cassation de l'année précédente).
+    rm = comp.get("reports_membres", {})
+    if rm:
+        r0 = reunions_src[0][0]
+        for mid, montant in rm.get("montants", {}).items():
+            if montant:
+                mv(id=f"report_ep_{mid}", reunionId=r0, date=date_de[r0], membreId=mid, caisse=rm.get("caisse", "epargne"),
+                   montant=montant, sens="entree", nature="report", motif=rm.get("motif", "Épargne reconduite de l'année précédente"))
+    attribue = sum(rm.get("montants", {}).values()) if rm else 0
+
+    # Reports d'ouverture (soldes de caisse connus au début de la période). Pour la caisse
+    # d'épargne, la part déjà attribuée aux membres ci-dessus est déduite.
     for i, r in enumerate(comp.get("reports", []), 1):
-        mv(id=f"report_{i:02d}", reunionId=r["reunion"], date=date_de[r["reunion"]], membreId=None,
-           caisse=r["caisse"], montant=r["montant"], sens="entree", nature="report", motif=r["motif"])
+        montant = r["montant"] - (attribue if r["caisse"] == rm.get("caisse", "epargne") and rm else 0)
+        if montant > 0:
+            mv(id=f"report_{i:02d}", reunionId=r["reunion"], date=date_de[r["reunion"]], membreId=None,
+               caisse=r["caisse"], montant=montant, sens="entree", nature="report",
+               motif=r["motif"] + (" (part non attribuée à un membre)" if attribue else ""))
 
     # Soldes de secours : on aligne le compte de chaque membre sur le solde noté dans le cahier
     # (noté avant le versement du jour). L'écart devient une « part imputée ».

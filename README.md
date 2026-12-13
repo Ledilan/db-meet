@@ -44,6 +44,8 @@ Les mêmes droits sont appliqués par le serveur dans `firestore.rules` (testés
 
 ## Modèle comptable
 
+La **cassation de fin d'année** est un réglage de chaque association (Paramètres) : part de l'épargne remise (ex. 2/3, le reste reconduit), partage des intérêts (pondéré mois par mois selon l'épargne cumulée, au prorata du solde final, à parts égales, ou aucun) et retenue des dettes. L'écran Cassation simule le calcul toute l'année et l'enregistre au 31/12 ; l'opération peut être annulée.
+
 Chaque opération est un **mouvement** : `entree` (argent reçu), `sortie` (argent remis : aide, prêt, dépense) ou `imputation` (somme due par un membre sans circulation d'argent, par exemple sa part d'une aide). Le solde d'une caisse est la somme des entrées moins les sorties ; le compte d'un membre dans une caisse est ce qu'il a versé moins ce qui lui a été imputé. Un prêt est suivi par ses remboursements et intérêts rattachés.
 
 ## Tests

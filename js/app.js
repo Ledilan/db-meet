@@ -162,6 +162,7 @@ const MENU = [
   ['resolutions', '✓', 'Résolutions'],
   ['paiements', '▣', 'Paiements'],
   ['rapports', '▤', 'Rapports'],
+  ['cassation', '⟲', 'Cassation'],
   ['parametres', '⚙', 'Paramètres'],
 ];
 
