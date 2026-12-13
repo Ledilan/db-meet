@@ -934,6 +934,7 @@ VUES.cassation = (annee = String(new Date().getFullYear())) => {
     <div class="tuile"><small>Intérêts partagés</small><b>${fmt(T.benefice)}</b><span>sur ${fmtc(cas.interetsAPartager)} produits</span></div>
     <div class="tuile"><small>Dettes retenues</small><b>${fmt(T.interetRetenu + T.pretRetenu)}</b><span>prêts ${fmtc(T.pretRetenu)} · intérêts ${fmtc(T.interetRetenu)}</span></div>
     <div class="tuile"><small>Net à remettre</small><b>${fmt(T.net)}</b><span>en espèces ou Mobile Money</span></div>
+    <div class="tuile"><small>Solde après toutes les dettes</small><b class="${T.soldeApresDettes < 0 ? 'neg' : ''}">${fmt(T.soldeApresDettes)}</b><span>dettes restant dues après cassation : ${fmtc(T.dettePret + T.detteInteret - T.pretRetenu - T.interetRetenu)}</span></div>
   </div>
   <div class="carte defile"><h2>Détail par membre</h2>
   ${cas.lignes.length ? h`<table><thead><tr><th>Membre</th><th class="num">Épargne</th><th class="num">Remis ${pct} %</th><th class="num">Reconduit</th><th class="num">Bénéfice</th><th class="num">Dette prêt</th><th class="num">Dette intérêt</th><th class="num">Net à remettre</th></tr></thead><tbody>
@@ -949,7 +950,7 @@ VUES.cassation = (annee = String(new Date().getFullYear())) => {
   <div class="carte"><h2>Règle appliquée</h2><p>${REPARTITIONS[regle.repartition] || regle.repartition}.</p>
     <p style="margin-top:6px">Part remise : <b>${pct} %</b> · reconduite : <b>${pctReste} %</b>.</p>
     <p style="margin-top:6px">${regle.deduireDettes ? 'Les prêts et intérêts non remboursés sont retenus sur ce qui revient au membre.' : 'Les dettes ne sont pas retenues.'}</p>
-    <p class="petit" style="margin-top:8px">L’épargne de chacun comprend ses versements et le report de l’année précédente ; les remboursements de prêt n’en font pas partie. Les montants sont arrondis au franc inférieur ; les restes d’arrondi demeurent dans la caisse.</p></div></div>`;
+    <p class="petit" style="margin-top:8px">L’épargne de chacun comprend ses versements et le report de l’année précédente ; les remboursements de prêt n’en font pas partie. Les montants sont arrondis au franc le plus proche ; la somme des bénéfices égale exactement les intérêts partagés.</p></div></div>`;
 };
 
 Object.assign(ACTIONS, {

@@ -319,7 +319,7 @@ export function calculCassation(ctx, annee, regleSaisie) {
 
   const lignes = membres.map(m => {
     const epargne = epargneMembre(m.id, ms, ce, fin);
-    const remise = Math.max(0, Math.floor(epargne * n(regle.partRemise)));
+    const remise = Math.max(0, Math.round(epargne * n(regle.partRemise)));
     const dettes = detteDe(m.id);
     return {
       membre: m, epargne, remise, reconduit: epargne - remise,
@@ -351,16 +351,23 @@ export function calculCassation(ctx, annee, regleSaisie) {
     const pot = interetsMois.reduce((s, x) => s + x, 0);
     if (total > 0) lignes.forEach((l, i) => (parts[i] = pot * poids[i] / total));
   }
+  // Arrondi au franc le plus proche ; le résidu va aux plus grandes décimales pour que la somme
+  // des bénéfices égale exactement les intérêts partagés.
+  const pot = Math.round(parts.reduce((a, x) => a + x, 0));
+  const arr = parts.map(Math.floor);
+  let residu = pot - arr.reduce((a, x) => a + x, 0);
+  parts.map((x, i) => [x - Math.floor(x), i]).sort((a, b) => b[0] - a[0]).forEach(([, i]) => { if (residu > 0) { arr[i]++; residu--; } });
   lignes.forEach((l, i) => {
-    l.benefice = Math.floor(parts[i]);
+    l.benefice = arr[i];
     l.brut = l.remise + l.benefice;
     l.pretRetenu = regle.deduireDettes ? Math.min(l.dettePret, Math.max(0, l.brut - l.interetRetenu)) : 0;
     l.net = l.brut - l.interetRetenu - l.pretRetenu;
+    l.soldeApresDettes = l.brut - l.detteInteret - l.dettePret; // négatif : le membre reste débiteur
   });
   const somme = k => lignes.reduce((s, l) => s + (l[k] || 0), 0);
   return {
     annee, regle, lignes, interetsMois,
-    totaux: Object.fromEntries(['epargne', 'remise', 'reconduit', 'benefice', 'interetRetenu', 'pretRetenu', 'net', 'detteInteret', 'dettePret'].map(k => [k, somme(k)])),
+    totaux: Object.fromEntries(['epargne', 'remise', 'reconduit', 'benefice', 'interetRetenu', 'pretRetenu', 'net', 'detteInteret', 'dettePret', 'soldeApresDettes'].map(k => [k, somme(k)])),
     interetsAPartager: interetsMois.reduce((s, x) => s + x, 0),
     deja: mouvements.some(m => (m.id || '').startsWith(`cas_${annee}_`)),
   };

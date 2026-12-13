@@ -89,6 +89,10 @@ def convertir(d, comp):
         if rid:  # prêt accordé pendant la période importée : sortie de caisse
             mv(id="pr_" + pid, reunionId=rid, date=dt, membreId=mid, caisse=caisse_pret.get(pid, "epargne"),
                montant=principal, sens="sortie", nature="pret", empruntId=pid, motif="Prêt accordé")
+    for pid, interet in comp.get("interets_dus", {}).items():
+        for e in emprunts:
+            if e["id"] == pid:
+                e["interet"] = interet
     pret_de = {e["id"]: e for e in emprunts}
 
     liens = {}
