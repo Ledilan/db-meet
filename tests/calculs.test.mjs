@@ -145,3 +145,10 @@ test('cassation : la dette est retenue sur ce qui est remis', () => {
   const ops = operationsCassation(c);
   assert.equal(situationEmprunt(ctx.emprunts[0], [...mvts, ...ops]).statut, 'solde');
 });
+
+test('échéance par défaut selon la durée des prêts', async () => {
+  const { echeanceParDefaut } = await import('../js/calculs.js');
+  assert.equal(echeanceParDefaut('2026-03-28', 3), '2026-06-28');
+  assert.equal(echeanceParDefaut('2026-11-30', 3), '2027-02-28');
+  assert.equal(echeanceParDefaut('2026-03-28', 0), '');
+});

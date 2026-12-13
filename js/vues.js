@@ -4,7 +4,7 @@ import { S, ctx, droit, role, monRole, fmt, nomMembre, nomCaisse, aller, lienSur
 import {
   NATURES, ROLES, format, soldesCaisses, compteMembre, situationEmprunt, montantEmpruntable,
   bilanPresences, rapportReunion, tableauDeBord, arrieres, repartir, aujourdhui, versCSV, verifierImport,
-  calculCassation, operationsCassation, REPARTITIONS, PARAMETRES_PAR_DEFAUT,
+  calculCassation, operationsCassation, REPARTITIONS, PARAMETRES_PAR_DEFAUT, echeanceParDefaut,
 } from './calculs.js';
 import { h, brut, dateFr, toast, formulaire, confirmer, options, telecharger, graphiqueBarres } from './ui.js';
 import { nouvelId } from './donnees.js';
@@ -431,7 +431,7 @@ Object.assign(ACTIONS, {
       <label>Emprunteur<select name="membreId" required>${membresOptions('', '— Choisir —', m => m.categorie !== 'enfant')}</select></label>
       <div class="ligne-form"><label>Montant prêté<input name="principal" inputmode="numeric" required pattern="[0-9 ]+"></label>
       <label>Taux d’intérêt (%)<input name="taux" inputmode="decimal" value="${c.parametres.tauxInteret}"></label></div>
-      <div class="ligne-form"><label>Échéance<input type="date" name="echeance"></label><label>Avaliste<input name="avaliste"></label></div>
+      <div class="ligne-form"><label>Échéance<input type="date" name="echeance" value="${echeanceParDefaut(r.date, c.parametres.dureePret)}"></label><label>Avaliste<input name="avaliste"></label></div>
       <label class="case"><input type="checkbox" name="interetPaye" checked> Intérêt payé aujourd’hui</label>
       <label>Remarque<input name="remarque"></label>`, { valider: 'Accorder' });
     if (!v) return;
@@ -783,6 +783,7 @@ VUES.parametres = () => {
       <label>Nom<input name="nom" value="${c.asso.nom}" required ${edP ? '' : brut('disabled')}></label>
       <div class="ligne-form"><label>Devise<input name="devise" value="${p.devise}" ${edP ? '' : brut('disabled')}></label><label>Plat par titulaire<input name="plat" inputmode="numeric" value="${p.plat}" ${edP ? '' : brut('disabled')}></label></div>
       <div class="ligne-form"><label>Taux d’intérêt des prêts (%)<input name="tauxInteret" inputmode="decimal" value="${p.tauxInteret}" ${edP ? '' : brut('disabled')}></label>
+      <label>Durée d’un prêt (mois)<input name="dureePret" inputmode="numeric" value="${p.dureePret || ''}" ${edP ? '' : brut('disabled')}></label>
       <label>Part prêtable de la caisse (%)<input name="ratio" inputmode="decimal" value="${Math.round(p.ratioEmpruntable * 1000) / 10}" ${edP ? '' : brut('disabled')}></label></div>
       <label>Caisse qui finance les prêts<select name="caissePrets" ${edP ? '' : brut('disabled')}>${options(c.caisses.map(k => [k.id, k.nom]), p.caissePrets)}</select></label>
       <div class="ligne-form"><label>Numéro MTN MoMo<input name="numeroMomo" value="${p.numeroMomo || ''}" ${edP ? '' : brut('disabled')}></label><label>Numéro Orange Money<input name="numeroOM" value="${p.numeroOM || ''}" ${edP ? '' : brut('disabled')}></label></div>
@@ -829,7 +830,7 @@ Object.assign(ACTIONS, {
     const ratio = Math.min(100, Math.max(0, n(f.ratio.value))) / 100;
     await S.moteur.majAssociation(S.aid, {
       nom: f.nom.value.trim(),
-      parametres: { ...c.parametres, devise: f.devise.value.trim() || 'FCFA', plat: Math.round(n(f.plat.value)), tauxInteret: n(f.tauxInteret.value), ratioEmpruntable: ratio,
+      parametres: { ...c.parametres, devise: f.devise.value.trim() || 'FCFA', plat: Math.round(n(f.plat.value)), tauxInteret: n(f.tauxInteret.value), dureePret: Math.round(n(f.dureePret.value)), ratioEmpruntable: ratio,
         caissePrets: f.caissePrets.value, numeroMomo: f.numeroMomo.value.trim(), numeroOM: f.numeroOM.value.trim(), titulairePaiement: f.titulairePaiement.value.trim(),
         ordreDuJour: f.odj.value.split('\n').map(s => s.trim()).filter(Boolean),
         cassation: { active: f.casActive.checked, partRemise: Math.min(100, Math.max(0, n(f.casPart.value))) / 100, repartition: f.casRepartition.value,

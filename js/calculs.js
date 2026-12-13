@@ -63,6 +63,7 @@ export const PARAMETRES_PAR_DEFAUT = {
   devise: 'FCFA',
   plat: 1000,
   tauxInteret: 3,          // % du principal, prélevé à l'octroi
+  dureePret: 0,            // durée par défaut d'un prêt en mois (0 = pas d'échéance proposée)
   ratioEmpruntable: 2 / 3, // part de la caisse épargne que l'on peut prêter
   caissePrets: 'epargne',
   cassation: {
@@ -393,4 +394,15 @@ export function operationsCassation(c, reunionId = null) {
     }
   }
   return ops;
+}
+
+/** Échéance proposée pour un prêt accordé le `dateIso`, après `mois` mois (chaîne vide si aucune durée). */
+export function echeanceParDefaut(dateIso, mois) {
+  const m = Math.round(Number(mois) || 0);
+  if (!m || !/^\d{4}-\d{2}-\d{2}$/.test(dateIso || '')) return '';
+  const [a, mo, j] = dateIso.split('-').map(Number);
+  const fin = new Date(Date.UTC(a, mo - 1 + m, 1));
+  const dernier = new Date(Date.UTC(fin.getUTCFullYear(), fin.getUTCMonth() + 1, 0)).getUTCDate();
+  fin.setUTCDate(Math.min(j, dernier));
+  return fin.toISOString().slice(0, 10);
 }
