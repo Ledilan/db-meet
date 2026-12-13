@@ -4,7 +4,7 @@ import { FIREBASE, APPLICATION } from './config.js';
 import { MoteurDemo, MoteurFirebase } from './donnees.js';
 import { ROLES, peut, CAISSES_PAR_DEFAUT, PARAMETRES_PAR_DEFAUT, format } from './calculs.js';
 import { h, brut, esc, toast } from './ui.js';
-import { VUES, ACTIONS } from './vues.js';
+import { VUES, ACTIONS, COULEUR, LOGO } from './vues.js';
 
 /* ───────────── état global ───────────── */
 export const S = {
@@ -163,8 +163,14 @@ const MENU = [
   ['paiements', '▣', 'Paiements'],
   ['rapports', '▤', 'Rapports'],
   ['cassation', '⟲', 'Cassation'],
+  ['utilisateurs', '☷', 'Utilisateurs'],
+  ['charte', '✎', 'Charte graphique'],
   ['parametres', '⚙', 'Paramètres'],
+  ['profil', '◉', 'Mon profil'],
 ];
+
+const RESERVE = { utilisateurs: 'acces', charte: 'parametres' };
+const menuVisible = () => MENU.filter(([id]) => !RESERVE[id] || droit(RESERVE[id]));
 
 function gabarit(vue, contenu) {
   const c = ctx();
@@ -173,12 +179,15 @@ function gabarit(vue, contenu) {
   const actif = { reunion: 'reunions', membre: 'membres', menu: 'menu' }[vue] || vue;
   const aValider = c.paiements.filter(p => p.statut === 'declare').length;
   const demo = S.moteur.mode === 'demo';
-  return h`<div id="app">
+  const ch = c.asso.charte || {};
+  const style = [ch.couleur && COULEUR.test(ch.couleur) ? `--encre:${ch.couleur}` : '', ch.couleur2 && COULEUR.test(ch.couleur2) ? `--indigo:${ch.couleur2};--indigo-d:${ch.couleur2}` : ''].filter(Boolean).join(';');
+  const logo = ch.logo && LOGO.test(ch.logo) ? ch.logo : null;
+  return h`<div id="app" style="${style}">
   <aside id="cote">
-    <div class="marque"><img src="icones/icone.svg" alt=""><div><b>db<i>_</i>meet</b><span>${c.asso.nom}</span></div></div>
-    <nav id="nav">${MENU.map(([id, ic, t]) => h`<a href="#/${id}" class="${actif === id ? 'on' : ''}"><span class="ic">${ic}</span>${t}${id === 'paiements' && aValider && droit('paiements') ? h`<span class="pastille">${aValider}</span>` : ''}${id === 'reunions' && enDirect ? h`<span class="pastille">●</span>` : ''}</a>`)}
+    <div class="marque">${logo ? h`<img src="${logo}" alt="Logo" class="logo-asso">` : h`<img src="icones/icone.svg" alt="">`}<div>${logo || ch.sigle ? h`<b>${ch.sigle || c.asso.nom}</b><span>db_meet${ch.devise ? ' · ' + ch.devise : ''}</span>` : h`<b>db<i>_</i>meet</b><span>${c.asso.nom}</span>`}</div></div>
+    <nav id="nav">${menuVisible().map(([id, ic, t]) => h`<a href="#/${id}" class="${actif === id ? 'on' : ''}"><span class="ic">${ic}</span>${t}${id === 'paiements' && aValider && droit('paiements') ? h`<span class="pastille">${aValider}</span>` : ''}${id === 'reunions' && enDirect ? h`<span class="pastille">●</span>` : ''}</a>`)}
     ${S.admin ? h`<a href="#/admin"><span class="ic">★</span>Plateforme</a>` : ''}</nav>
-    <div class="pied"><b>${S.utilisateur.nom || S.utilisateur.email}</b>${ROLES[role()] || role()}${r?.membreId ? ' · ' + nomMembre(r.membreId) : ''}
+    <div class="pied"><a href="#/profil" class="lien-profil"><b>${r?.nom || S.utilisateur.nom || S.utilisateur.email}</b></a>${ROLES[role()] || role()}${r?.membreId ? ' · ' + nomMembre(r.membreId) : ''}
       ${demo ? h`<div style="margin-top:8px"><label style="color:#AEB7EA;margin:0">Voir comme
         <select data-change="profil-demo" style="margin-top:4px;width:100%">${Object.entries(ROLES).map(([k, t]) => h`<option value="${k}" ${k === role() ? brut('selected') : ''}>${t}</option>`)}</select></label></div>` : ''}
       <div><button data-action="changer-asso">Changer d’association</button><button data-action="deconnexion">${demo ? 'Quitter la démo' : 'Déconnexion'}</button></div></div>
@@ -200,7 +209,7 @@ export function lienSur(url) {
 
 /* Menu complet sur mobile. */
 VUES.menu = () => h`<div class="entete"><h1>Menu</h1></div><div class="carte liste-assos">
-  ${MENU.map(([id, ic, t]) => h`<a href="#/${id}"><span>${ic}&nbsp; ${t}</span><span>›</span></a>`)}
+  ${menuVisible().map(([id, ic, t]) => h`<a href="#/${id}"><span>${ic}&nbsp; ${t}</span><span>›</span></a>`)}
   ${S.admin ? h`<a href="#/admin"><span>★&nbsp; Plateforme</span><span>›</span></a>` : ''}
   <a href="#" data-action="changer-asso"><span>Changer d’association</span><span>›</span></a>
   <a href="#" data-action="deconnexion"><span>${S.moteur.mode === 'demo' ? 'Quitter la démo' : 'Déconnexion'}</span><span>›</span></a></div>

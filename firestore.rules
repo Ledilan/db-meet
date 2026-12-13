@@ -64,7 +64,9 @@ service cloud.firestore {
         && request.resource.data.statut == 'active'
         && existsAfter(/databases/$(database)/documents/associations/$(aid)/roles/$(moi()));
 
-      allow update: if (ecrit(aid, ['president']) && modifie().hasOnly(['nom', 'parametres', 'caisses']))
+      allow update: if (ecrit(aid, ['president']) && modifie().hasOnly(['nom', 'parametres', 'caisses', 'charte'])
+                      && (!('charte' in request.resource.data) || !('logo' in request.resource.data.charte)
+                          || (request.resource.data.charte.logo is string && request.resource.data.charte.logo.size() < 300000)))
                     || (adminPlateforme() && modifie().hasOnly(['statut']));
       allow delete: if false;
 
@@ -88,7 +90,12 @@ service cloud.firestore {
 
         // Le président gère les autres comptes ; il ne peut pas changer son propre profil
         // (évite qu'une association se retrouve sans président par erreur).
-        allow update: if ecrit(aid, ['president']) && uid != moi() && roleValide(request.resource.data.role);
+        allow update: if (ecrit(aid, ['president']) && uid != moi() && roleValide(request.resource.data.role))
+                      // chacun peut modifier son nom et son téléphone ; le président peut aussi relier sa propre fiche
+                      || (connecte() && uid == moi() && exists(/databases/$(database)/documents/associations/$(aid)/roles/$(moi()))
+                          && modifie().hasOnly(['nom', 'telephone', 'majPar', 'majLe']))
+                      || (ecrit(aid, ['president']) && uid == moi()
+                          && modifie().hasOnly(['nom', 'telephone', 'membreId', 'majPar', 'majLe']));
         allow delete: if (ecrit(aid, ['president']) && uid != moi()) || (connecte() && uid == moi());
       }
 

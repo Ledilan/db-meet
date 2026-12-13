@@ -811,12 +811,13 @@ VUES.parametres = () => {
   </div></div>`;
 };
 
-function carteAcces(c, demo) {
+function carteAcces(c, demo, invitationsSeules = false) {
   const inv = c.invitations.filter(i => !i.utilisePar);
   const lien = code => `${location.origin}${location.pathname}#/rejoindre/${code}`;
-  return h`<div class="carte"><h2>Accès et profils</h2>
-    <table><tbody>${c.roles.map(r => h`<tr><td><b>${r.nom || r.email || r.id}</b>${r.email ? h`<div class="petit">${r.email}</div>` : ''}${r.membreId ? h`<div class="petit">Fiche : ${nomMembre(r.membreId)}</div>` : ''}</td>
-      <td>${ROLES[r.role] || r.role}</td><td>${r.id !== S.utilisateur.uid || demo ? h`<button class="lien" data-action="modifier-acces" data-id="${r.id}">Modifier</button>` : h`<span class="petit">vous</span>`}</td></tr>`)}</tbody></table>
+  return h`<div class="carte"><h2>${invitationsSeules ? 'Invitations' : 'Accès et profils'}</h2>
+    ${invitationsSeules ? '' : h`<p style="margin-bottom:8px"><a href="#/utilisateurs">Gérer les utilisateurs et leurs profils ›</a></p>`}
+    ${invitationsSeules ? '' : h`<table><tbody>${c.roles.map(r => h`<tr><td><b>${r.nom || r.email || r.id}</b>${r.email ? h`<div class="petit">${r.email}</div>` : ''}${r.membreId ? h`<div class="petit">Fiche : ${nomMembre(r.membreId)}</div>` : ''}</td>
+      <td>${ROLES[r.role] || r.role}</td><td>${r.id !== S.utilisateur.uid || demo ? h`<button class="lien" data-action="modifier-acces" data-id="${r.id}">Modifier</button>` : h`<a class="lien" href="#/profil">Mon profil</a>`}</td></tr>`)}</tbody></table>`}
     <h3 style="margin-top:14px">Invitations en attente</h3>
     ${inv.length ? h`<table><tbody>${inv.map(i => h`<tr><td><code>${i.id}</code><div class="petit">${ROLES[i.role]}${i.membreId ? ' · ' + nomMembre(i.membreId) : ''}</div></td>
       <td><button class="lien" data-action="copier" data-texte="${lien(i.id)}">Copier le lien</button> · <button class="lien" data-action="copier" data-texte="${i.id}">Copier le code</button> · <button class="lien danger" data-action="annuler-invitation" data-id="${i.id}">Annuler</button></td></tr>`)}</tbody></table>` : h`<p class="petit">Aucune.</p>`}
@@ -978,3 +979,144 @@ Object.assign(ACTIONS, {
     toast('Cassation annulée.');
   },
 });
+
+/* ═══════════════════════════ MON PROFIL ═══════════════════════════ */
+VUES.profil = () => {
+  const c = ctx();
+  const r = c.roles.find(x => x.id === S.utilisateur.uid) || {};
+  const demo = S.moteur.mode === 'demo';
+  const president = role() === 'president';
+  return h`<div class="entete"><h1>Mon profil</h1></div>
+  <div class="grille g2"><div class="carte"><h2>Mes informations</h2>
+    <form data-submit="sauver-profil">
+      <label>Adresse e-mail<input value="${S.utilisateur.email || ''}" disabled></label>
+      <label>Nom affiché<input name="nom" value="${r.nom && r.nom !== r.email ? r.nom : ''}" placeholder="Ex. Claude Dilangué" maxlength="80"></label>
+      <label>Téléphone<input name="telephone" inputmode="tel" value="${r.telephone || ''}" maxlength="30"></label>
+      ${president ? h`<label>Ma fiche de membre<select name="membreId">${membresOptions(r.membreId, '— Aucune —')}</select></label>`
+        : h`<label>Ma fiche de membre<input value="${r.membreId ? nomMembre(r.membreId) : 'Non reliée (demandez au président)'}" disabled></label>`}
+      <button class="btn">Enregistrer</button>
+    </form></div>
+  <div><div class="carte"><h2>Mon accès</h2>
+    <p>Association : <b>${c.asso.nom}</b></p>
+    <p>Profil : <b>${ROLES[role()] || role()}</b></p>
+    ${r.membreId ? h`<p style="margin-top:8px"><a href="#/membre/${r.membreId}">Voir mon compte (cotisations, prêts, épargne) ›</a></p>` : ''}
+    <p class="petit" style="margin-top:8px">${president ? 'Pour transmettre la présidence, attribuez le profil Président à un autre compte dans « Utilisateurs ».' : 'Seul le président peut changer votre profil.'}</p></div>
+  <div class="carte"><h2>Mot de passe</h2>
+    <p class="petit" style="margin-bottom:10px">Vous recevrez un e-mail avec un lien pour choisir un nouveau mot de passe.</p>
+    <button class="btn sec" data-action="changer-mdp" ${demo ? brut('disabled') : ''}>Changer mon mot de passe</button></div></div></div>`;
+};
+
+/* ═══════════════════════════ UTILISATEURS ═══════════════════════════ */
+VUES.utilisateurs = () => {
+  const c = ctx();
+  const demo = S.moteur.mode === 'demo';
+  if (!droit('acces')) return h`<div class="entete"><h1>Utilisateurs</h1></div><div class="carte"><p>Seul le président gère les accès.</p></div>`;
+  const parRole = Object.keys(ROLES).map(k => [k, c.roles.filter(r => r.role === k).length]);
+  return h`<div class="entete"><h1>Utilisateurs</h1><button class="btn" style="width:auto" data-action="inviter">+ Inviter</button></div>
+  <div class="tuiles">${parRole.map(([k, nb]) => h`<div class="tuile"><span>${ROLES[k]}</span><b>${nb}</b></div>`)}</div>
+  <div class="carte"><h2>Comptes ayant accès</h2>
+    <div class="defile"><table><thead><tr><th>Utilisateur</th><th>Profil</th><th>Fiche membre</th><th>Téléphone</th><th></th></tr></thead><tbody>
+    ${c.roles.map(r => {
+      const moi = r.id === S.utilisateur.uid && !demo;
+      return h`<tr><td><b>${r.nom || r.email || r.id}</b>${r.email && r.nom !== r.email ? h`<div class="petit">${r.email}</div>` : ''}</td>
+        <td>${moi ? h`<b>${ROLES[r.role]}</b> <span class="petit">(vous)</span>` : h`<select data-change="changer-role" data-id="${r.id}">${options(Object.entries(ROLES), r.role)}</select>`}</td>
+        <td>${r.membreId ? nomMembre(r.membreId) : h`<span class="petit">—</span>`}</td>
+        <td>${r.telephone || h`<span class="petit">—</span>`}</td>
+        <td>${moi ? h`<a class="lien" href="#/profil">Mon profil</a>` : h`<button class="lien" data-action="modifier-acces" data-id="${r.id}">Modifier</button>`}</td></tr>`;
+    })}</tbody></table></div>
+    <p class="petit" style="margin-top:8px">Le changement de profil est immédiat. Président : tous les droits · Secrétaire : réunions, présences, membres, résolutions · Trésorier : finances, prêts, paiements · Commissaire aux comptes et Membre : consultation.</p></div>
+  ${carteAcces(c, demo, true)}`;
+};
+
+/* ═══════════════════════════ CHARTE GRAPHIQUE ═══════════════════════════ */
+export const COULEUR = /^#[0-9a-fA-F]{6}$/;
+export const LOGO = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/;
+let logoEnCours = null;
+
+VUES.charte = () => {
+  const c = ctx();
+  const ch = c.asso.charte || {};
+  const ed = droit('parametres');
+  const logo = logoEnCours ?? ch.logo ?? '';
+  const dis = ed ? '' : brut('disabled');
+  return h`<div class="entete"><h1>Charte graphique</h1></div>
+  <div class="grille g2"><div class="carte"><h2>Identité de l’association</h2>
+    <form data-submit="sauver-charte">
+      <label>Sigle (court, affiché dans le menu)<input name="sigle" value="${ch.sigle || ''}" maxlength="20" placeholder="Ex. REDEDI" ${dis}></label>
+      <label>Nom complet<input name="nomComplet" value="${ch.nomComplet || ''}" maxlength="120" placeholder="Ex. Réunion des descendants Dilangué" ${dis}></label>
+      <label>Devise / slogan<input name="devise" value="${ch.devise || ''}" maxlength="120" ${dis}></label>
+      <label>Logo ou emblème (PNG/JPG, réduit automatiquement)<input type="file" accept="image/png,image/jpeg,image/webp" data-change="charger-logo" ${dis}></label>
+      ${logo ? h`<p><button type="button" class="lien danger" data-action="retirer-logo" ${dis}>Retirer le logo</button></p>` : ''}
+      <div class="ligne-form"><label>Couleur principale<input type="color" name="couleur" value="${ch.couleur || '#21255C'}" ${dis}></label>
+      <label>Couleur des boutons<input type="color" name="couleur2" value="${ch.couleur2 || '#3E4CB8'}" ${dis}></label></div>
+      ${ed ? h`<button class="btn">Enregistrer la charte</button> <button type="button" class="btn sec" data-action="charte-defaut">Couleurs par défaut</button>` : ''}
+    </form></div>
+  <div class="carte"><h2>Aperçu</h2>
+    <div class="apercu-charte" style="background:${ch.couleur && COULEUR.test(ch.couleur) ? ch.couleur : '#21255C'}">
+      ${logo && LOGO.test(logo) ? h`<img src="${logo}" alt="Logo">` : h`<img src="icones/icone.svg" alt="">`}
+      <div><b>${ch.sigle || c.asso.nom}</b><span>${ch.devise || ch.nomComplet || ''}</span></div></div>
+    <p class="petit" style="margin-top:10px">Le logo et les couleurs s’affichent dans le menu, sur les rapports imprimés et pour tous les membres de l’association.</p></div></div>`;
+};
+
+Object.assign(ACTIONS, {
+  async 'sauver-profil'(f) {
+    const r = ctx().roles.find(x => x.id === S.utilisateur.uid) || { id: S.utilisateur.uid };
+    const doc = { id: r.id, nom: f.nom.value.trim() || S.utilisateur.email, telephone: f.telephone.value.trim() };
+    if (f.membreId && role() === 'president') doc.membreId = f.membreId.value || null;
+    await ecrire('roles', S.moteur.mode === 'demo' ? { ...r, ...doc } : doc);
+    toast('Profil enregistré.');
+  },
+  async 'changer-mdp'() {
+    try { await S.moteur.motDePasseOublie(S.utilisateur.email); toast('E-mail envoyé à ' + S.utilisateur.email + '.'); }
+    catch (e) { toast(e.message, true); }
+  },
+  async 'changer-role'(el) {
+    const r = ctx().roles.find(x => x.id === el.dataset.id);
+    if (!r || r.role === el.value) return;
+    if (el.value === 'president' && !(await confirmer('Nommer un autre président', `${r.nom || r.email} aura tous les droits, y compris celui de modifier votre propre profil.`, 'Confirmer'))) { el.value = r.role; return; }
+    await ecrire('roles', { ...r, role: el.value });
+    toast(`${r.nom || r.email} : ${ROLES[el.value]}.`);
+  },
+  async 'charger-logo'(el) {
+    const f = el.files[0];
+    if (!f) return;
+    try { logoEnCours = await reduireImage(f, 256); aller(location.hash); toast('Logo prêt : cliquez sur « Enregistrer la charte ».'); }
+    catch { toast('Image illisible.', true); }
+  },
+  'retirer-logo'() { logoEnCours = ''; aller(location.hash); },
+  async 'charte-defaut'() {
+    const ch = { ...(ctx().asso.charte || {}) }; delete ch.couleur; delete ch.couleur2;
+    await S.moteur.majAssociation(S.aid, { charte: ch }); toast('Couleurs par défaut rétablies.');
+  },
+  async 'sauver-charte'(f) {
+    const ch = { ...(ctx().asso.charte || {}) };
+    for (const k of ['sigle', 'nomComplet', 'devise']) ch[k] = f[k].value.trim();
+    if (COULEUR.test(f.couleur.value)) ch.couleur = f.couleur.value;
+    if (COULEUR.test(f.couleur2.value)) ch.couleur2 = f.couleur2.value;
+    if (logoEnCours !== null) ch.logo = logoEnCours;
+    if (ch.logo && !LOGO.test(ch.logo)) delete ch.logo;
+    await S.moteur.majAssociation(S.aid, { charte: ch });
+    logoEnCours = null;
+    toast('Charte enregistrée.');
+  },
+});
+
+/** Réduit une image à `cote` px maximum et la renvoie en data URL (PNG si transparence possible, sinon JPEG). */
+function reduireImage(fichier, cote) {
+  return new Promise((ok, ko) => {
+    const url = URL.createObjectURL(fichier);
+    const img = new Image();
+    img.onload = () => {
+      const k = Math.min(1, cote / Math.max(img.width, img.height));
+      const cv = document.createElement('canvas');
+      cv.width = Math.round(img.width * k); cv.height = Math.round(img.height * k);
+      cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+      URL.revokeObjectURL(url);
+      let d = cv.toDataURL('image/png');
+      if (d.length > 150000) d = cv.toDataURL('image/jpeg', 0.85);
+      ok(d);
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); ko(new Error('image')); };
+    img.src = url;
+  });
+}

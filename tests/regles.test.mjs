@@ -115,3 +115,20 @@ test('association suspendue : lecture seule ; seul l’admin change le statut', 
 test('personne ne supprime une association', async () => {
   await assertFails(deleteDoc(doc(db('pres'), 'associations', A)));
 });
+
+test('chacun modifie son nom et son téléphone, pas son rôle ni sa fiche', async () => {
+  const r = uid => doc(db(uid), 'associations', A, 'roles', uid);
+  await assertSucceeds(updateDoc(r('mem'), { nom: 'Moi', telephone: '690000000' }));
+  await assertFails(updateDoc(r('mem'), { role: 'president' }));
+  await assertFails(updateDoc(r('mem'), { membreId: 'm1' }));
+  await assertSucceeds(updateDoc(r('pres'), { membreId: 'm7', nom: 'Président' }));
+  await assertFails(updateDoc(r('pres'), { role: 'membre' }));
+  await assertSucceeds(updateDoc(doc(db('pres'), 'associations', A, 'roles', 'sec'), { role: 'tresorier' }));
+});
+
+test('seul le président modifie la charte graphique', async () => {
+  const charte = { sigle: 'T', couleur: '#112233', logo: 'data:image/png;base64,AAAA' };
+  await assertSucceeds(updateDoc(doc(db('pres'), 'associations', A), { charte }));
+  await assertFails(updateDoc(doc(db('sec'), 'associations', A), { charte }));
+  await assertFails(updateDoc(doc(db('pres'), 'associations', A), { charte: { logo: 'x'.repeat(300001) } }));
+});

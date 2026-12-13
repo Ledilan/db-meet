@@ -194,3 +194,13 @@ dialog .boutons{display:flex;justify-content:flex-end;gap:8px;margin-top:10px}
 .imprime-seul{display:none}
 .graphe svg{max-height:280px}
 .defile table td:first-child{min-width:130px}
+
+/* Charte graphique de l'association */
+.marque img.logo-asso{background:#fff;object-fit:contain;padding:2px}
+.pied a.lien-profil{color:#fff}
+.pied a.lien-profil:hover{text-decoration:underline}
+.apercu-charte{display:flex;align-items:center;gap:12px;padding:16px;border-radius:var(--r);color:#fff}
+.apercu-charte img{width:56px;height:56px;border-radius:12px;background:#fff;object-fit:contain;padding:3px}
+.apercu-charte b{display:block;font-size:18px}
+.apercu-charte span{font-size:13px;opacity:.85}
+input[type=color]{height:42px;padding:4px}
