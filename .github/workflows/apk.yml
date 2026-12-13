@@ -28,8 +28,8 @@ jobs:
           npm install --no-save @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7 @capacitor/assets@3
           npx cap add android
           mkdir -p assets && cp icones/icone-512.png assets/icon-only.png
-          convert icones/icone-512.png -resize 60% -background none -gravity center -extent 512x512 assets/icon-foreground.png
-          convert -size 512x512 xc:'#262a6b' assets/icon-background.png
+          cp icones/android-avant.png assets/icon-foreground.png
+          cp icones/android-fond.png assets/icon-background.png
           npx capacitor-assets generate --android || echo "Icônes par défaut conservées"
           npx cap sync android
       - name: Numéro de version
