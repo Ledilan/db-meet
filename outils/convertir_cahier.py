@@ -121,6 +121,15 @@ def convertir(d, comp):
                 mv(id=f"in_{rid}_{mid}", reunionId=rid, date=dt, membreId=mid, caisse="interet", montant=inte,
                    sens="entree", nature="interet", empruntId=pret_avec_interet(mid, rid), motif=motif)
 
+    # Remboursements confirmés hors cahier : liés à une réunion où le cahier n'écrit aucun remboursement du membre
+    rbt_ecrits = {(rid, l[0]) for rid, lignes in d["C"].items() for l in lignes if l[5]}
+    for pid, rid, montant in d["RBT_LIEN"]:
+        mid = pret_de[pid]["membreId"]
+        if (rid, mid) not in rbt_ecrits:
+            mv(id=f"rb_{rid}_{mid}_{pid}", reunionId=rid, date=date_de[rid], membreId=mid, caisse=pret_de[pid]["caisse"],
+               montant=montant, sens="entree", nature="remboursement", empruntId=pid,
+               motif="Remboursement confirmé par l'association (non écrit dans le cahier)")
+
     # Sorties (aides, ajustements)
     for i, (rid, ben, montant, nature, motif, fiab) in enumerate(d["SORTIES"], 1):
         mv(id=f"s_{rid}_{i:02d}", reunionId=rid, date=date_de[rid], membreId=None if ben in inconnus else ben,
