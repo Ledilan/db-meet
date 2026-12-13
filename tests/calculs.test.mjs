@@ -134,8 +134,9 @@ test('cassation : la dette est retenue sur ce qui est remis', () => {
     { id: 'pr', date: '2026-02-10', membreId: 'A', caisse: 'epargne', montant: 5000, sens: 'sortie', nature: 'pret', empruntId: 'p' },
   ];
   const ctx = { membres: [{ id: 'A' }], mouvements: mvts, emprunts: [{ id: 'p', membreId: 'A', principal: 5000, interet: 150, date: '2026-02-10' }] };
-  const c = calculCassation(ctx, '2026', { partRemise: 2 / 3, repartition: 'ponderee_mensuelle', deduireDettes: true });
+  const c = calculCassation(ctx, '2026', { partRemise: 2 / 3, repartition: 'ponderee_mensuelle', deduireDettes: true, partagerInteretsRetenus: true });
   const l = c.lignes[0];
+  assert.equal(calculCassation(ctx, '2026', { partRemise: 2 / 3, deduireDettes: true }).lignes[0].benefice, 0, 'par défaut, l’intérêt retenu n’est pas partagé');
   assert.equal(l.remise, 6000);
   assert.equal(l.interetRetenu, 150);
   assert.equal(l.benefice, 150, 'l’intérêt retenu est partagé (ici à lui seul)');

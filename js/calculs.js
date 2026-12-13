@@ -70,6 +70,7 @@ export const PARAMETRES_PAR_DEFAUT = {
     partRemise: 2 / 3,                  // part de l'épargne rendue à chaque membre ; le reste est reconduit
     repartition: 'ponderee_mensuelle',  // 'ponderee_mensuelle' | 'solde_final' | 'egale' | 'aucune'
     deduireDettes: true,                // prêt et intérêts non payés retenus sur ce qui est remis
+    partagerInteretsRetenus: false,     // les intérêts récupérés par retenue sont-ils partagés la même année ?
     caisseEpargne: 'epargne',
     caisseInterets: 'interet',
   },
@@ -334,7 +335,7 @@ export function calculCassation(ctx, annee, regleSaisie) {
     && (m.date || '').slice(0, 7) === `${annee}-${mm}`).reduce((s, m) => s + n(m.montant), 0));
   if (regle.deduireDettes) for (const l of lignes) {
     l.interetRetenu = Math.min(l.detteInteret, l.remise);
-    interetsMois[11] += l.interetRetenu;
+    if (regle.partagerInteretsRetenus) interetsMois[11] += l.interetRetenu;
   } else lignes.forEach(l => (l.interetRetenu = 0));
 
   // Partage des intérêts.

@@ -794,6 +794,7 @@ VUES.parametres = () => {
       <label>Caisse des intérêts<select name="casInterets" ${edP ? '' : brut('disabled')}>${options(c.caisses.map(k => [k.id, k.nom]), p.cassation?.caisseInterets || 'interet')}</select></label></div>
       <label>Partage des intérêts<select name="casRepartition" ${edP ? '' : brut('disabled')}>${options(Object.entries(REPARTITIONS), p.cassation?.repartition || 'ponderee_mensuelle')}</select></label>
       <label class="case"><input type="checkbox" name="casDettes" ${p.cassation?.deduireDettes ?? true ? brut('checked') : ''} ${edP ? '' : brut('disabled')}> Retenir les prêts et intérêts non payés sur ce qui est remis</label>
+      <label class="case"><input type="checkbox" name="casPartager" ${p.cassation?.partagerInteretsRetenus ? brut('checked') : ''} ${edP ? '' : brut('disabled')}> Partager dès cette année les intérêts récupérés par retenue</label>
       <label>Ordre du jour par défaut (un point par ligne)<textarea name="odj" ${edP ? '' : brut('disabled')}>${(p.ordreDuJour || ODJ_DEFAUT).join('\n')}</textarea></label>
       ${edP ? h`<button class="btn">Enregistrer</button>` : ''}
     </form></div>
@@ -832,7 +833,7 @@ Object.assign(ACTIONS, {
         caissePrets: f.caissePrets.value, numeroMomo: f.numeroMomo.value.trim(), numeroOM: f.numeroOM.value.trim(), titulairePaiement: f.titulairePaiement.value.trim(),
         ordreDuJour: f.odj.value.split('\n').map(s => s.trim()).filter(Boolean),
         cassation: { active: f.casActive.checked, partRemise: Math.min(100, Math.max(0, n(f.casPart.value))) / 100, repartition: f.casRepartition.value,
-          deduireDettes: f.casDettes.checked, caisseEpargne: f.casEpargne.value, caisseInterets: f.casInterets.value } },
+          deduireDettes: f.casDettes.checked, partagerInteretsRetenus: f.casPartager.checked, caisseEpargne: f.casEpargne.value, caisseInterets: f.casInterets.value } },
     });
     toast('Paramètres enregistrés.');
   },
@@ -944,7 +945,7 @@ VUES.cassation = (annee = String(new Date().getFullYear())) => {
   <div class="grille g2"><div class="carte"><h2>Intérêts produits par mois</h2><table><tbody>
     ${cas.interetsMois.map((v, k) => v ? h`<tr><td>${new Date(2000, k, 1).toLocaleDateString('fr-FR', { month: 'long' })}</td><td class="num">${fmtc(v)}</td></tr>` : '')}
     <tr class="total"><td>Total</td><td class="num">${fmtc(cas.interetsAPartager)}</td></tr></tbody></table>
-    <p class="petit" style="margin-top:6px">Décembre comprend les intérêts dus retenus lors de la cassation.</p></div>
+    ${regle.partagerInteretsRetenus ? h`<p class="petit" style="margin-top:6px">Décembre comprend les intérêts dus retenus lors de la cassation.</p>` : ''}</div>
   <div class="carte"><h2>Règle appliquée</h2><p>${REPARTITIONS[regle.repartition] || regle.repartition}.</p>
     <p style="margin-top:6px">Part remise : <b>${pct} %</b> · reconduite : <b>${pctReste} %</b>.</p>
     <p style="margin-top:6px">${regle.deduireDettes ? 'Les prêts et intérêts non remboursés sont retenus sur ce qui revient au membre.' : 'Les dettes ne sont pas retenues.'}</p>

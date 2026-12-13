@@ -48,7 +48,13 @@ def convertir(d, comp):
             statut = "inactif"
         membres.append({"id": mid, "nom": nom, "appellation": app, "categorie": categorie(cat),
                         "foyer": "" if foyer == "?" else foyer, "statut": statut, "remarque": rem or ""})
-    titulaires = {m["id"] for m in membres if m["categorie"] == "titulaire"}
+    for nm in comp.get("nouveaux_membres", []):
+        membres.append({"statut": "actif", "foyer": "", "remarque": "", **nm})
+    # Corrections de rattachement : (réunion, membre lu, membre réel)
+    remap = {(r, a): b for r, a, b in comp.get("rattachements", [])}
+    if remap:
+        d = dict(d)
+        d["C"] = {rid: [((remap.get((rid, l[0]), l[0]),) + tuple(l[1:])) for l in lignes] for rid, lignes in d["C"].items()}
 
     odj = comp.get("ordre_du_jour", ["Annonces", "Prière et chant", "Compte rendu", "Rappel des résolutions", "Finances", "Divers"])
     reunions = []
