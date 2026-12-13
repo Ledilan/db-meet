@@ -117,8 +117,9 @@ export class MoteurFirebase {
   }
 
   async demarrer(surUtilisateur) {
-    const [appM, authM, fsM] = await Promise.all([
-      import(SDK + 'firebase-app.js'), import(SDK + 'firebase-auth.js'), import(SDK + 'firebase-firestore.js')]);
+    const delai = new Promise((_, non) => setTimeout(() => non(new Error('Le service Firebase (www.gstatic.com) ne répond pas.')), 20000));
+    const [appM, authM, fsM] = await Promise.race([delai, Promise.all([
+      import(SDK + 'firebase-app.js'), import(SDK + 'firebase-auth.js'), import(SDK + 'firebase-firestore.js')])]);
     this.A = authM; this.F = fsM;
     const app = appM.initializeApp(this.config);
     this.auth = authM.getAuth(app);

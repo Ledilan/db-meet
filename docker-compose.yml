@@ -1,0 +1,9 @@
+# Lancer : docker compose up -d --build   puis ouvrir http://localhost:8080
+services:
+  db-meet:
+    build: .
+    image: db-meet:local
+    container_name: db-meet
+    ports:
+      - "8080:80"
+    restart: unless-stopped

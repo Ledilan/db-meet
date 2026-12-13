@@ -59,3 +59,15 @@ npm run test:regles    # règles Firestore sur l'émulateur (Java requis)
 ## Mise en ligne
 
 Voir [docs/DEPLOIEMENT.md](docs/DEPLOIEMENT.md).
+
+## Lancer en local avec Docker
+
+```bash
+git clone https://github.com/Ledilan/db-meet.git
+cd db-meet
+docker compose up -d --build
+```
+
+Ouvrir ensuite http://localhost:8080. Pour arrêter : `docker compose down`. Pour mettre à jour : `git pull` puis relancer `docker compose up -d --build`.
+
+L'image (nginx) ne sert que l'application ; les données restent dans Firebase. `localhost` est autorisé par défaut dans Firebase Authentication. Pour un accès depuis un autre appareil du réseau (http://IP-du-PC:8080), ajouter cette adresse IP dans *Authentication → Settings → Authorized domains* ; sans HTTPS, l'installation en PWA et le mode hors ligne ne sont pas disponibles sur ces appareils.

@@ -77,7 +77,7 @@ async function demarrer() {
       if (u && S.aid) ouvrirAssociation(S.aid); else rendre();
     });
   } catch (e) {
-    document.getElementById('racine').innerHTML = h`<div class="accueil"><div class="boite"><h2>Connexion impossible</h2><p>${e.message}</p><p class="petit">Vérifiez votre connexion Internet puis rechargez la page.</p></div></div>`.s;
+    document.getElementById('racine').innerHTML = h`<div class="accueil"><div class="boite"><h2>Connexion impossible</h2><p>${e.message}</p><p class="petit">Vérifiez votre connexion Internet puis rechargez la page.</p><button class="btn sec" data-action="demo">Essayer avec des données fictives</button></div></div>`.s;
   }
 }
 
