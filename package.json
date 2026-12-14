@@ -5,7 +5,7 @@
   "description": "db_meet — réunions, cotisations, caisses et prêts (PWA). Aucune étape de compilation : les fichiers sont servis tels quels.",
   "type": "module",
   "scripts": {
-    "test": "node --test tests/calculs.test.mjs",
+    "test": "node --test tests/calculs.test.mjs tests/statistiques.test.mjs",
     "test:regles": "firebase emulators:exec --only firestore --project demo-dbmeet \"node --test tests/regles.test.mjs\"",
     "demarrer": "npx serve -l 8080 ."
   },
