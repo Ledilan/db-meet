@@ -474,26 +474,61 @@ async function formResolution(x) {
 }
 
 /* ═══════════════════════════ MEMBRES ═══════════════════════════ */
+/* Accès à l'application d'un membre : chaque membre est par défaut un utilisateur au profil « Membre ». */
+function accesMembre(m, c) {
+  const compte = c.roles.find(r => r.membreId === m.id);
+  const inv = c.invitations.find(i => !i.utilisePar && i.membreId === m.id);
+  return { compte, inv };
+}
+function celluleAcces(m, c, demo) {
+  const { compte, inv } = accesMembre(m, c);
+  if (compte) {
+    const moi = compte.id === S.utilisateur.uid && !demo;
+    return moi ? h`<span class="etiq ok">${ROLES[compte.role]}</span> <span class="petit">(vous)</span>`
+      : h`<select class="select-role" data-change="changer-role" data-id="${compte.id}" aria-label="Profil de ${m.nom}">${options(Object.entries(ROLES), compte.role)}</select>`;
+  }
+  if (m.statut === 'decede') return h`<span class="petit">—</span>`;
+  if (inv) return h`<span class="etiq warn">Invité · ${ROLES[inv.role]}</span> <button class="lien" data-action="partager-invitation" data-id="${inv.id}">Renvoyer</button>`;
+  return h`<button class="btn petit sec" data-action="inviter" data-membre="${m.id}">Inviter</button>`;
+}
+
 VUES.membres = () => {
   const c = ctx();
   const ed = peutEcrire('membres');
+  const gere = droit('acces');
+  const demo = S.moteur.mode === 'demo';
   const statut = { actif: ['Actif', 'ok'], inactif: ['Inactif', ''], decede: ['Décédé(e)', ''] };
   const ligne = m => {
     const cm = compteMembre(m.id, c.caisses, c.mouvements);
     const sec = cm.parCaisse.find(x => x.caisse === 'secours');
     const ep = cm.parCaisse.find(x => x.caisse === 'epargne');
     const pret = c.emprunts.filter(e => e.membreId === m.id).map(e => situationEmprunt(e, c.mouvements)).reduce((s, e) => s + (e.statut === 'en_cours' ? e.reste : 0), 0);
-    return h`<tr class="cliquable" data-lien="#/membre/${m.id}"><td><b>${m.nom}</b>${m.appellation && m.appellation !== m.nom ? h`<div class="petit">${m.appellation}</div>` : ''}</td>
-      <td>${m.foyer || '—'}</td><td>${etiq(statut[m.statut] || statut.actif)}</td>
-      <td class="num">${ep ? fmtc(ep.verse) : '—'}</td><td class="num ${sec && sec.solde < 0 ? 'neg' : ''}">${sec && (sec.impute || sec.verse) ? fmtc(sec.solde) : '—'}</td><td class="num">${pret ? fmtc(pret) : '—'}</td></tr>`;
+    const { compte } = accesMembre(m, c);
+    return h`<tr class="cliquable" data-lien="#/membre/${m.id}"><td><b>${m.nom}</b>${m.appellation && m.appellation !== m.nom ? h`<div class="petit">${m.appellation}</div>` : ''}
+        <div class="mob-seul petit">${m.foyer || ''}${!gere && compte ? ' · ' + ROLES[compte.role] : ''}</div></td>
+      <td class="mob-cache">${m.foyer || '—'}</td><td class="mob-cache">${m.statut === 'actif' || !m.statut ? (compte ? etiq([ROLES[compte.role], compte.role === 'membre' ? 'ok' : '']) : etiq(statut.actif)) : etiq(statut[m.statut] || statut.actif)}</td>
+      ${gere ? h`<td>${celluleAcces(m, c, demo)}</td>` : ''}
+      <td class="num">${ep ? fmtc(ep.verse) : '—'}</td><td class="num mob-cache ${sec && sec.solde < 0 ? 'neg' : ''}">${sec && (sec.impute || sec.verse) ? fmtc(sec.solde) : '—'}</td><td class="num mob-cache">${pret ? fmtc(pret) : '—'}</td></tr>`;
   };
   const tit = c.membres.filter(m => m.categorie !== 'enfant'), enf = c.membres.filter(m => m.categorie === 'enfant');
-  const entete = h`<thead><tr><th>Nom</th><th>Foyer</th><th>Statut</th><th class="num">Épargne versée</th><th class="num">Solde secours</th><th class="num">Prêt restant</th></tr></thead>`;
-  return h`<div class="entete"><div><h1>Membres</h1><p class="petit">${tit.length} titulaires · ${enf.length} enfants et jeunes</p></div>
+  const entete = h`<thead><tr><th>Nom</th><th class="mob-cache">Foyer</th><th class="mob-cache">Statut</th>${gere ? h`<th>Profil d’accès</th>` : ''}<th class="num">Épargne</th><th class="num mob-cache">Solde secours</th><th class="num mob-cache">Prêt restant</th></tr></thead>`;
+  const avecCompte = c.roles.filter(r => r.membreId).length;
+  const sansFiche = c.roles.filter(r => !r.membreId || !c.membres.some(m => m.id === r.membreId));
+  const aInviter = titulaires(c).filter(m => !accesMembre(m, c).compte && !accesMembre(m, c).inv);
+  return h`<div class="entete"><div><h1>Membres</h1><p class="petit">${tit.length} titulaires · ${enf.length} enfants et jeunes · ${avecCompte} avec un compte sur l’application</p></div>
     <div class="actions">${ed ? h`<button class="btn" data-action="nouveau-membre">+ Nouveau membre</button>` : ''}<button class="btn sec" data-action="csv-membres">Exporter (CSV)</button></div></div>
+  ${gere ? h`<div class="bandeau info pas-imprime"><span>Chaque membre est un utilisateur de l’application avec le profil <b>Membre</b> par défaut. Invitez-le, puis changez son profil (Secrétaire, Trésorier…) directement dans la colonne « Profil d’accès ».</span>
+    ${aInviter.length ? h`<button class="btn petit" data-action="inviter-tous">Inviter les ${aInviter.length} titulaires sans compte</button>` : ''}</div>` : ''}
   <div class="carte defile"><h2>Titulaires</h2><table>${entete}<tbody>${tit.map(ligne)}</tbody></table></div>
-  ${enf.length ? h`<div class="carte defile"><h2>Enfants et jeunes</h2><table>${entete}<tbody>${enf.map(ligne)}</tbody></table></div>` : ''}`;
+  ${enf.length ? h`<div class="carte defile"><h2>Enfants et jeunes</h2><table>${entete}<tbody>${enf.map(ligne)}</tbody></table></div>` : ''}
+  ${gere && sansFiche.length ? h`<div class="carte defile"><h2>Comptes non reliés à une fiche (${sansFiche.length})</h2>
+    <p class="petit" style="margin-bottom:8px">Ces personnes ont un compte mais ne sont rattachées à aucun membre : reliez-les pour qu’elles voient leurs cotisations et prêts.</p>
+    <table><tbody>${sansFiche.map(r => h`<tr><td><b>${r.nom || r.email}</b>${r.email && r.nom !== r.email ? h`<div class="petit">${r.email}</div>` : ''}</td>
+      <td>${r.id === S.utilisateur.uid && !demo ? h`<b>${ROLES[r.role]}</b> <span class="petit">(vous)</span>` : h`<select class="select-role" data-change="changer-role" data-id="${r.id}">${options(Object.entries(ROLES), r.role)}</select>`}</td>
+      <td>${r.id === S.utilisateur.uid && !demo ? h`<a class="lien" href="#/profil">Relier ma fiche</a>` : h`<button class="lien" data-action="modifier-acces" data-id="${r.id}">Relier / retirer</button>`}</td></tr>`)}</tbody></table></div>` : ''}
+  ${gere ? carteAcces(c, demo, true) : ''}`;
 };
+VUES.utilisateurs = () => VUES.membres();
 
 VUES.membre = id => {
   const c = ctx();
@@ -509,6 +544,11 @@ VUES.membre = id => {
     <p class="petit">${m.appellation || ''}${m.foyer ? ' · foyer ' + m.foyer : ''}${m.telephone ? ' · ' + m.telephone : ''}${comptes.length ? ' · compte : ' + comptes.map(r => ROLES[r.role]).join(', ') : ''}</p></div>
     <div class="actions">${peutEcrire('membres') ? h`<button class="btn sec" data-action="modifier-membre" data-id="${id}">Modifier</button>` : ''}
     <button class="btn sec" data-action="imprimer">Imprimer le relevé</button><button class="btn sec" data-action="csv-membre" data-id="${id}">CSV</button></div></div>
+  ${droit('acces') ? h`<div class="carte pas-imprime"><h2>Accès à l’application</h2>
+    ${comptes.length ? comptes.map(r => h`<div class="ligne-acces"><div><b>${r.nom || r.email}</b>${r.email ? h`<div class="petit">${r.email}${r.telephone ? ' · ' + r.telephone : ''}</div>` : ''}</div>
+      <div>${r.id === S.utilisateur.uid && S.moteur.mode !== 'demo' ? h`<span class="etiq ok">${ROLES[r.role]}</span> <span class="petit">(vous)</span>`
+        : h`<select class="select-role" data-change="changer-role" data-id="${r.id}">${options(Object.entries(ROLES), r.role)}</select> <button class="lien" data-action="modifier-acces" data-id="${r.id}">Retirer…</button>`}</div></div>`)
+      : h`<div class="ligne-acces"><p class="petit">${m.nom} n’a pas encore de compte.</p>${celluleAcces(m, c, S.moteur.mode === 'demo')}</div>`}</div>` : ''}
   <div class="tuiles">${cm.parCaisse.filter(x => x.verse || x.impute || x.recu).map(x => h`<div class="tuile"><small>${x.nom}</small><b>${fmt(x.verse)}</b>
     <span>${x.impute ? h`dû ${fmtc(x.impute)} · solde <span class="${x.solde < 0 ? 'neg' : 'pos'}">${fmtc(x.solde)}</span>` : 'versé'}${x.recu ? ` · reçu ${fmtc(x.recu)}` : ''}</span></div>`)}
     <div class="tuile"><small>Présence</small><b>${venues}/${reus.length}</b><span>réunions tenues</span></div></div>
@@ -803,7 +843,10 @@ VUES.parametres = () => {
   <div class="carte"><h2>Caisses</h2><table><tbody>${c.caisses.map(k => h`<tr><td><b>${k.nom}</b> <span class="petit">(${k.id})</span>${k.depenseDuJour ? h`<div class="petit">dépensée le jour même</div>` : ''}</td>
       <td>${edP ? h`<button class="lien" data-action="modifier-caisse" data-id="${k.id}">Renommer</button>` : ''}</td></tr>`)}</tbody></table>
     ${edP ? h`<p style="margin-top:10px"><button class="btn sec" data-action="ajouter-caisse">+ Ajouter une caisse</button></p>` : ''}</div>
-  ${edA ? carteAcces(c, demo) : h`<div class="carte"><h2>Mon accès</h2><p>Profil : <b>${ROLES[role()]}</b></p></div>`}
+  <div class="carte"><h2>Accès et profils</h2>
+    <p>Votre profil : <b>${ROLES[role()]}</b> · <a href="#/profil">Mon profil</a></p>
+    ${edA ? h`<p class="petit" style="margin-top:6px">Les invitations et les profils (Président, Secrétaire, Trésorier…) se gèrent dans <a href="#/membres">Membres</a>, colonne « Profil d’accès ».</p>` : ''}</div>
+  ${edA ? carteCharte(c) : ''}
   ${edP ? h`<div class="carte"><h2>Import et sauvegarde</h2>
     <p class="petit" style="margin-bottom:10px">La sauvegarde contient toutes les données de l’association (format JSON). L’import ajoute ou remplace les éléments ayant le même identifiant.</p>
     <p><button class="btn sec" data-action="sauvegarde">Télécharger une sauvegarde</button></p>
@@ -811,11 +854,28 @@ VUES.parametres = () => {
   </div></div>`;
 };
 
+async function partagerInvitation(code, membreId) {
+  const c = ctx();
+  const m = c.membres.find(x => x.id === membreId);
+  const lien = `${location.origin}${location.pathname}#/rejoindre/${code}`;
+  const message = `Bonjour${m ? ' ' + (m.appellation || m.nom) : ''}, vous êtes invité(e) à rejoindre ${c.asso.nom} sur db_meet. `
+    + `Ouvrez ce lien : ${lien} (ou, dans l’application, créez votre compte puis saisissez le code ${code} dans « Rejoindre »).`;
+  const tel = String(m?.telephone || '').replace(/[^\d]/g, '');
+  const wa = `https://wa.me/${tel.length === 9 ? '237' + tel : tel}?text=${encodeURIComponent(message)}`;
+  navigator.clipboard?.writeText(message).catch(() => {});
+  await formulaire('Invitation prête', h`<p>Envoyez ce message${m ? h` à <b>${m.nom}</b>` : ''} (il est déjà copié) :</p>
+    <p class="message-invitation">${message}</p>
+    <div class="boutons-ligne"><a class="btn" href="${wa}" target="_blank" rel="noopener">Envoyer par WhatsApp</a>
+    <button type="button" class="btn sec" data-action="copier" data-texte="${message}">Copier le message</button>
+    <button type="button" class="btn sec" data-action="copier" data-texte="${code}">Copier le code</button></div>
+    <p class="petit" style="margin-top:8px">L’invitation ne sert qu’une fois. Le profil pourra être changé ensuite dans Membres.</p>`, { valider: 'Fermer' });
+}
+
 function carteAcces(c, demo, invitationsSeules = false) {
   const inv = c.invitations.filter(i => !i.utilisePar);
   const lien = code => `${location.origin}${location.pathname}#/rejoindre/${code}`;
   return h`<div class="carte"><h2>${invitationsSeules ? 'Invitations' : 'Accès et profils'}</h2>
-    ${invitationsSeules ? '' : h`<p style="margin-bottom:8px"><a href="#/utilisateurs">Gérer les utilisateurs et leurs profils ›</a></p>`}
+    ${invitationsSeules ? '' : h`<p style="margin-bottom:8px"><a href="#/membres">Gérer les profils dans Membres ›</a></p>`}
     ${invitationsSeules ? '' : h`<table><tbody>${c.roles.map(r => h`<tr><td><b>${r.nom || r.email || r.id}</b>${r.email ? h`<div class="petit">${r.email}</div>` : ''}${r.membreId ? h`<div class="petit">Fiche : ${nomMembre(r.membreId)}</div>` : ''}</td>
       <td>${ROLES[r.role] || r.role}</td><td>${r.id !== S.utilisateur.uid || demo ? h`<button class="lien" data-action="modifier-acces" data-id="${r.id}">Modifier</button>` : h`<a class="lien" href="#/profil">Mon profil</a>`}</td></tr>`)}</tbody></table>`}
     <h3 style="margin-top:14px">Invitations en attente</h3>
@@ -854,16 +914,25 @@ Object.assign(ACTIONS, {
     if (!v) return;
     await S.moteur.majAssociation(S.aid, { caisses: c.caisses.map(x => (x.id === k.id ? { ...x, nom: v.nom.trim() } : x)) });
   },
-  async inviter() {
+  async inviter(el) {
     const c = ctx();
-    const v = await formulaire('Inviter un membre', h`
+    const preset = el?.dataset?.membre || '';
+    const m = c.membres.find(x => x.id === preset);
+    const v = await formulaire(m ? `Inviter ${m.nom}` : 'Inviter un membre', h`
+      ${m ? h`<input type="hidden" name="membreId" value="${m.id}">` : h`<label>Fiche du membre (pour « Mon compte »)<select name="membreId" required>${membresOptions('', '— Choisir —')}</select></label>`}
       <label>Profil<select name="role">${options(Object.entries(ROLES), 'membre')}</select></label>
-      <label>Fiche du membre (pour « Mon compte »)<select name="membreId">${membresOptions('', '— Aucune —')}</select></label>`, { valider: 'Créer le lien' });
+      <p class="petit">Par défaut, un membre a le profil « Membre » : il consulte les réunions, les caisses et son propre compte. Vous pourrez changer son profil à tout moment.</p>`, { valider: 'Créer l’invitation' });
     if (!v) return;
     const code = await S.moteur.creerInvitation(S.aid, c.asso.nom, v.role, v.membreId || null);
-    const lien = `${location.origin}${location.pathname}#/rejoindre/${code}`;
-    await formulaire('Invitation créée', h`<p>Envoyez ce lien à la personne :</p><p style="margin:10px 0;word-break:break-all"><b>${lien}</b></p><p class="petit">Ou communiquez-lui le code <b>${code}</b> à saisir après la création de son compte.</p>`, { valider: 'Fermer' });
-    navigator.clipboard?.writeText(lien).catch(() => {});
+    await partagerInvitation(code, v.membreId);
+  },
+  async 'partager-invitation'(el) { const i = ctx().invitations.find(x => x.id === el.dataset.id); if (i) await partagerInvitation(i.id, i.membreId); },
+  async 'inviter-tous'() {
+    const c = ctx();
+    const liste = titulaires(c).filter(m => !accesMembre(m, c).compte && !accesMembre(m, c).inv);
+    if (!liste.length || !(await confirmer('Inviter tous les titulaires', `${liste.length} invitations à usage unique seront créées, avec le profil « Membre ». Vous les enverrez ensuite une par une (bouton « Renvoyer »).`, 'Créer les invitations'))) return;
+    for (const m of liste) await S.moteur.creerInvitation(S.aid, c.asso.nom, 'membre', m.id);
+    toast(`${liste.length} invitations créées.`);
   },
   async 'annuler-invitation'(el) { await S.moteur.annulerInvitation(S.aid, el.dataset.id); toast('Invitation annulée.'); },
   copier(el) { navigator.clipboard?.writeText(el.dataset.texte).then(() => toast('Copié.'), () => toast(el.dataset.texte)); },
@@ -1000,32 +1069,10 @@ VUES.profil = () => {
     <p>Association : <b>${c.asso.nom}</b></p>
     <p>Profil : <b>${ROLES[role()] || role()}</b></p>
     ${r.membreId ? h`<p style="margin-top:8px"><a href="#/membre/${r.membreId}">Voir mon compte (cotisations, prêts, épargne) ›</a></p>` : ''}
-    <p class="petit" style="margin-top:8px">${president ? 'Pour transmettre la présidence, attribuez le profil Président à un autre compte dans « Utilisateurs ».' : 'Seul le président peut changer votre profil.'}</p></div>
+    <p class="petit" style="margin-top:8px">${president ? 'Pour transmettre la présidence, attribuez le profil Président à un autre membre dans « Membres », colonne « Profil d’accès ».' : 'Seul le président peut changer votre profil.'}</p></div>
   <div class="carte"><h2>Mot de passe</h2>
     <p class="petit" style="margin-bottom:10px">Vous recevrez un e-mail avec un lien pour choisir un nouveau mot de passe.</p>
     <button class="btn sec" data-action="changer-mdp" ${demo ? brut('disabled') : ''}>Changer mon mot de passe</button></div></div></div>`;
-};
-
-/* ═══════════════════════════ UTILISATEURS ═══════════════════════════ */
-VUES.utilisateurs = () => {
-  const c = ctx();
-  const demo = S.moteur.mode === 'demo';
-  if (!droit('acces')) return h`<div class="entete"><h1>Utilisateurs</h1></div><div class="carte"><p>Seul le président gère les accès.</p></div>`;
-  const parRole = Object.keys(ROLES).map(k => [k, c.roles.filter(r => r.role === k).length]);
-  return h`<div class="entete"><h1>Utilisateurs</h1><button class="btn" style="width:auto" data-action="inviter">+ Inviter</button></div>
-  <div class="tuiles">${parRole.map(([k, nb]) => h`<div class="tuile"><span>${ROLES[k]}</span><b>${nb}</b></div>`)}</div>
-  <div class="carte"><h2>Comptes ayant accès</h2>
-    <div class="defile"><table><thead><tr><th>Utilisateur</th><th>Profil</th><th>Fiche membre</th><th>Téléphone</th><th></th></tr></thead><tbody>
-    ${c.roles.map(r => {
-      const moi = r.id === S.utilisateur.uid && !demo;
-      return h`<tr><td><b>${r.nom || r.email || r.id}</b>${r.email && r.nom !== r.email ? h`<div class="petit">${r.email}</div>` : ''}</td>
-        <td>${moi ? h`<b>${ROLES[r.role]}</b> <span class="petit">(vous)</span>` : h`<select data-change="changer-role" data-id="${r.id}">${options(Object.entries(ROLES), r.role)}</select>`}</td>
-        <td>${r.membreId ? nomMembre(r.membreId) : h`<span class="petit">—</span>`}</td>
-        <td>${r.telephone || h`<span class="petit">—</span>`}</td>
-        <td>${moi ? h`<a class="lien" href="#/profil">Mon profil</a>` : h`<button class="lien" data-action="modifier-acces" data-id="${r.id}">Modifier</button>`}</td></tr>`;
-    })}</tbody></table></div>
-    <p class="petit" style="margin-top:8px">Le changement de profil est immédiat. Président : tous les droits · Secrétaire : réunions, présences, membres, résolutions · Trésorier : finances, prêts, paiements · Commissaire aux comptes et Membre : consultation.</p></div>
-  ${carteAcces(c, demo, true)}`;
 };
 
 /* ═══════════════════════════ CHARTE GRAPHIQUE ═══════════════════════════ */
@@ -1033,14 +1080,18 @@ export const COULEUR = /^#[0-9a-fA-F]{6}$/;
 export const LOGO = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/;
 let logoEnCours = null;
 
-VUES.charte = () => {
-  const c = ctx();
+VUES.charte = () => VUES.parametres();
+
+/* Section « Charte graphique » de Paramètres (président). */
+function carteCharte(c) {
   const ch = c.asso.charte || {};
-  const ed = droit('parametres');
+  const ed = peutEcrire('parametres');
   const logo = logoEnCours ?? ch.logo ?? '';
   const dis = ed ? '' : brut('disabled');
-  return h`<div class="entete"><h1>Charte graphique</h1></div>
-  <div class="grille g2"><div class="carte"><h2>Identité de l’association</h2>
+  return h`<div class="carte" id="charte"><h2>Charte graphique et emblème</h2>
+    <div class="apercu-charte" style="background:${ch.couleur && COULEUR.test(ch.couleur) ? ch.couleur : '#21255C'};margin-bottom:14px">
+      ${logo && LOGO.test(logo) ? h`<img src="${logo}" alt="Logo">` : h`<img src="icones/icone.svg" alt="">`}
+      <div><b>${ch.sigle || c.asso.nom}</b><span>${ch.devise || ch.nomComplet || ''}</span></div></div>
     <form data-submit="sauver-charte">
       <label>Sigle (court, affiché dans le menu)<input name="sigle" value="${ch.sigle || ''}" maxlength="20" placeholder="Ex. REDEDI" ${dis}></label>
       <label>Nom complet<input name="nomComplet" value="${ch.nomComplet || ''}" maxlength="120" placeholder="Ex. Réunion des descendants Dilangué" ${dis}></label>
@@ -1049,14 +1100,10 @@ VUES.charte = () => {
       ${logo ? h`<p><button type="button" class="lien danger" data-action="retirer-logo" ${dis}>Retirer le logo</button></p>` : ''}
       <div class="ligne-form"><label>Couleur principale<input type="color" name="couleur" value="${ch.couleur || '#21255C'}" ${dis}></label>
       <label>Couleur des boutons<input type="color" name="couleur2" value="${ch.couleur2 || '#3E4CB8'}" ${dis}></label></div>
-      ${ed ? h`<button class="btn">Enregistrer la charte</button> <button type="button" class="btn sec" data-action="charte-defaut">Couleurs par défaut</button>` : ''}
-    </form></div>
-  <div class="carte"><h2>Aperçu</h2>
-    <div class="apercu-charte" style="background:${ch.couleur && COULEUR.test(ch.couleur) ? ch.couleur : '#21255C'}">
-      ${logo && LOGO.test(logo) ? h`<img src="${logo}" alt="Logo">` : h`<img src="icones/icone.svg" alt="">`}
-      <div><b>${ch.sigle || c.asso.nom}</b><span>${ch.devise || ch.nomComplet || ''}</span></div></div>
-    <p class="petit" style="margin-top:10px">Le logo et les couleurs s’affichent dans le menu, sur les rapports imprimés et pour tous les membres de l’association.</p></div></div>`;
-};
+      ${ed ? h`<div class="boutons-ligne"><button class="btn">Enregistrer la charte</button> <button type="button" class="btn sec" data-action="charte-defaut">Couleurs par défaut</button></div>` : ''}
+    </form>
+    <p class="petit" style="margin-top:10px">Le logo, le sigle et les couleurs s’affichent dans la barre du haut, le message de bienvenue et les documents imprimés, pour tous les membres.</p></div>`;
+}
 
 Object.assign(ACTIONS, {
   async 'sauver-profil'(f) {
