@@ -2,9 +2,10 @@
 
 import { FIREBASE, APPLICATION } from './config.js';
 import { MoteurDemo, MoteurFirebase } from './donnees.js';
-import { ROLES, peut, CAISSES_PAR_DEFAUT, PARAMETRES_PAR_DEFAUT, format } from './calculs.js';
+import { ROLES, peut, CAISSES_PAR_DEFAUT, PARAMETRES_PAR_DEFAUT, format, situationEmprunt } from './calculs.js';
 import { h, brut, esc, toast } from './ui.js';
 import { VUES, ACTIONS, COULEUR, LOGO } from './vues.js';
+import './statistiques.js';
 
 /* ───────────── état global ───────────── */
 export const S = {
@@ -151,6 +152,8 @@ export function rendre() {
   racine.innerHTML = gabarit(vue, contenu).s;
   racine.dataset.vue = location.hash;
   if (memeVue) window.scrollTo(0, defilement);
+  else document.querySelector('#nav a.on')?.scrollIntoView({ block: 'nearest', inline: 'center' });
+  bienvenue();
 }
 
 const MENU = [
@@ -162,45 +165,182 @@ const MENU = [
   ['resolutions', '✓', 'Résolutions'],
   ['paiements', '▣', 'Paiements'],
   ['rapports', '▤', 'Rapports'],
+  ['statistiques', '▥', 'Statistiques'],
   ['cassation', '⟲', 'Cassation'],
-  ['utilisateurs', '☷', 'Utilisateurs'],
-  ['charte', '✎', 'Charte graphique'],
   ['parametres', '⚙', 'Paramètres'],
-  ['profil', '◉', 'Mon profil'],
 ];
+const menuVisible = () => MENU;
 
-const RESERVE = { utilisateurs: 'acces', charte: 'parametres' };
-const menuVisible = () => MENU.filter(([id]) => !RESERVE[id] || droit(RESERVE[id]));
+/* Initiales pour l'avatar du membre connecté. */
+const initiales = t => String(t || '?').replace(/@.*/, '').split(/[\s._-]+/).filter(Boolean).slice(0, 2).map(x => x[0].toUpperCase()).join('') || '?';
+export const nomCompte = () => {
+  const r = monRole();
+  return (r?.membreId && nomMembre(r.membreId) !== '?' ? nomMembre(r.membreId) : '') || r?.nom || S.utilisateur.nom || S.utilisateur.email;
+};
+export function identiteAsso() {
+  const c = ctx();
+  const ch = c.asso.charte || {};
+  return {
+    logo: ch.logo && LOGO.test(ch.logo) ? ch.logo : null,
+    titre: ch.sigle || c.asso.nom || 'db_meet',
+    sous: ch.devise || ch.nomComplet || (ch.sigle ? c.asso.nom : 'db_meet'),
+    style: [ch.couleur && COULEUR.test(ch.couleur) ? `--encre:${ch.couleur}` : '', ch.couleur2 && COULEUR.test(ch.couleur2) ? `--indigo:${ch.couleur2};--indigo-d:${ch.couleur2}` : ''].filter(Boolean).join(';'),
+  };
+}
+
+/* ───────────── notifications (calculées à partir des données, pas de serveur) ───────────── */
+export function notifications() {
+  const c = ctx();
+  const moi = monRole()?.membreId;
+  const l = [];
+  const enDirect = c.reunions.find(x => x.statut === 'en_cours');
+  if (enDirect) l.push({ cle: 'direct-' + enDirect.id, ic: '●', texte: `Réunion en cours chez ${enDirect.hote || 'l’hôte'}`, lien: '#/reunion/' + enDirect.id, fort: true });
+  const auj = new Date().toISOString().slice(0, 10);
+  const proch = c.reunions.filter(r => r.statut === 'planifiee' && (r.date || '') >= auj).sort((a, b) => a.date.localeCompare(b.date))[0];
+  if (proch) l.push({ cle: 'proch-' + proch.id + proch.date, ic: '◷', texte: `Prochaine réunion le ${new Date(proch.date + 'T12:00').toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })}${proch.hote ? ' chez ' + proch.hote : ''}`, lien: '#/reunion/' + proch.id });
+  if (droit('paiements')) {
+    const n = c.paiements.filter(p => p.statut === 'declare').length;
+    if (n) l.push({ cle: 'pay-' + n, ic: '▣', texte: `${n} paiement(s) Mobile Money à valider`, lien: '#/paiements', fort: true });
+  }
+  for (const p of c.paiements.filter(p => moi && p.membreId === moi && p.statut !== 'declare').slice(-3)) {
+    l.push({ cle: 'mp-' + p.id + p.statut, ic: p.statut === 'valide' ? '✓' : '✕', texte: `Votre paiement de ${fmt(p.montant)} a été ${p.statut === 'valide' ? 'validé' : 'rejeté'}`, lien: '#/paiements' });
+  }
+  for (const e of c.emprunts) {
+    if (e.statut === 'solde') continue;
+    const s = situationEmprunt(e, c.mouvements);
+    if (!s.enRetard) continue;
+    if (e.membreId === moi) l.push({ cle: 'pret-' + e.id, ic: '⚠', texte: `Votre prêt est en retard : reste ${fmt(s.reste)}`, lien: '#/membre/' + moi, fort: true });
+    else if (droit('emprunts')) l.push({ cle: 'pret-' + e.id, ic: '⚠', texte: `Prêt en retard : ${nomMembre(e.membreId)} (reste ${fmt(s.reste)})`, lien: '#/prets' });
+  }
+  if (droit('acces')) {
+    const n = c.invitations.filter(i => !i.utilisePar).length;
+    if (n) l.push({ cle: 'inv-' + n, ic: '✉', texte: `${n} invitation(s) pas encore utilisée(s)`, lien: '#/membres' });
+  }
+  for (const r of c.resolutions.filter(r => r.statut === 'en_suivi').slice(0, 3)) l.push({ cle: 'res-' + r.id, ic: '✓', texte: 'À suivre : ' + r.texte, lien: '#/resolutions' });
+  return l;
+}
+const CLE_VUES = 'dbmeet-notifs-vues';
+const notifsVues = () => { try { return new Set(JSON.parse(localStorage.getItem(CLE_VUES) || '[]')); } catch { return new Set(); } };
 
 function gabarit(vue, contenu) {
   const c = ctx();
-  const r = monRole();
   const enDirect = c.reunions.find(x => x.statut === 'en_cours');
-  const actif = { reunion: 'reunions', membre: 'membres', menu: 'menu' }[vue] || vue;
+  const actif = { reunion: 'reunions', membre: 'membres', menu: 'menu', utilisateurs: 'membres', charte: 'parametres' }[vue] || vue;
   const aValider = c.paiements.filter(p => p.statut === 'declare').length;
   const demo = S.moteur.mode === 'demo';
-  const ch = c.asso.charte || {};
-  const style = [ch.couleur && COULEUR.test(ch.couleur) ? `--encre:${ch.couleur}` : '', ch.couleur2 && COULEUR.test(ch.couleur2) ? `--indigo:${ch.couleur2};--indigo-d:${ch.couleur2}` : ''].filter(Boolean).join(';');
-  const logo = ch.logo && LOGO.test(ch.logo) ? ch.logo : null;
-  return h`<div id="app" style="${style}">
-  <aside id="cote">
-    <div class="marque">${logo ? h`<img src="${logo}" alt="Logo" class="logo-asso">` : h`<img src="icones/icone.svg" alt="">`}<div>${logo || ch.sigle ? h`<b>${ch.sigle || c.asso.nom}</b><span>db_meet${ch.devise ? ' · ' + ch.devise : ''}</span>` : h`<b>db<i>_</i>meet</b><span>${c.asso.nom}</span>`}</div></div>
-    <nav id="nav">${menuVisible().map(([id, ic, t]) => h`<a href="#/${id}" class="${actif === id ? 'on' : ''}"><span class="ic">${ic}</span>${t}${id === 'paiements' && aValider && droit('paiements') ? h`<span class="pastille">${aValider}</span>` : ''}${id === 'reunions' && enDirect ? h`<span class="pastille">●</span>` : ''}</a>`)}
-    ${S.admin ? h`<a href="#/admin"><span class="ic">★</span>Plateforme</a>` : ''}</nav>
-    <div class="pied"><a href="#/profil" class="lien-profil"><b>${r?.nom || S.utilisateur.nom || S.utilisateur.email}</b></a>${ROLES[role()] || role()}${r?.membreId ? ' · ' + nomMembre(r.membreId) : ''}
-      ${demo ? h`<div style="margin-top:8px"><label style="color:#AEB7EA;margin:0">Voir comme
-        <select data-change="profil-demo" style="margin-top:4px;width:100%">${Object.entries(ROLES).map(([k, t]) => h`<option value="${k}" ${k === role() ? brut('selected') : ''}>${t}</option>`)}</select></label></div>` : ''}
-      <div><button data-action="changer-asso">Changer d’association</button><button data-action="deconnexion">${demo ? 'Quitter la démo' : 'Déconnexion'}</button></div></div>
-  </aside>
+  const id = identiteAsso();
+  const nom = nomCompte();
+  const notifs = notifications();
+  const vues = notifsVues();
+  const nonLues = notifs.filter(x => !vues.has(x.cle)).length;
+  return h`<div id="app" style="${id.style}">
+  <header id="haut">
+    <div class="haut-ligne">
+      <a class="marque-haut" href="#/tableau" title="${c.asso.nom}">${id.logo ? h`<img src="${id.logo}" alt="Logo" class="logo-asso">` : h`<img src="icones/icone.svg" alt="">`}
+        <span><b>${id.titre}</b><small>${id.sous}</small></span></a>
+      <div class="recherche" role="search">
+        <span class="loupe" aria-hidden="true">⌕</span>
+        <input type="search" id="recherche" data-input="rechercher" placeholder="Rechercher un membre, une réunion, un prêt…" autocomplete="off" aria-label="Rechercher">
+        <div id="resultats" class="deroulant cache"></div>
+      </div>
+      <div class="haut-actions">
+        <button class="icone-haut" data-action="ouvrir-recherche" aria-label="Rechercher">⌕</button>
+        <div class="cloche-zone">
+          <button class="icone-haut cloche" data-action="cloche" aria-label="Notifications">🔔${nonLues ? h`<span class="pastille">${nonLues > 9 ? '9+' : nonLues}</span>` : ''}</button>
+          <div id="notifs" class="deroulant cache">
+            <div class="deroulant-titre">Notifications</div>
+            ${notifs.length ? notifs.map(x => h`<a href="${x.lien}" class="notif ${vues.has(x.cle) ? '' : 'nouvelle'} ${x.fort ? 'forte' : ''}"><span class="ic">${x.ic}</span><span>${x.texte}</span></a>`) : h`<p class="petit" style="padding:12px">Rien de nouveau.</p>`}
+          </div>
+        </div>
+        <div class="cloche-zone">
+          <button class="moi" data-action="menu-compte" aria-label="Mon compte"><span class="avatar">${initiales(nom)}</span><span class="moi-txt"><b>${nom}</b><small>${ROLES[role()] || role()}</small></span></button>
+          <div id="menu-compte" class="deroulant droite cache">
+            <div class="deroulant-titre">${nom}<div class="petit">${S.utilisateur.email || ''} · ${ROLES[role()] || role()}</div></div>
+            <a href="#/profil">◉&nbsp; Mon profil</a>
+            ${monRole()?.membreId ? h`<a href="#/membre/${monRole().membreId}">¤&nbsp; Mon compte (cotisations, prêts)</a>` : ''}
+            ${S.admin ? h`<a href="#/admin">★&nbsp; Plateforme</a>` : ''}
+            ${demo ? h`<label style="padding:8px 14px;margin:0">Voir comme<select data-change="profil-demo">${Object.entries(ROLES).map(([k, t]) => h`<option value="${k}" ${k === role() ? brut('selected') : ''}>${t}</option>`)}</select></label>` : ''}
+            <a href="#" data-action="changer-asso">⇆&nbsp; Changer d’association</a>
+            <a href="#" data-action="deconnexion" class="danger">⏻&nbsp; ${demo ? 'Quitter la démo' : 'Déconnexion'}</a>
+          </div>
+        </div>
+      </div>
+    </div>
+    <nav id="nav">${menuVisible().map(([mid, ic, t]) => h`<a href="#/${mid}" class="${actif === mid ? 'on' : ''}"><span class="ic">${ic}</span><span class="t">${t}</span>${mid === 'paiements' && aValider && droit('paiements') ? h`<span class="pastille">${aValider}</span>` : ''}${mid === 'reunions' && enDirect ? h`<span class="pastille">●</span>` : ''}</a>`)}</nav>
+  </header>
   <main>
     ${demo ? h`<div class="bandeau info pas-imprime">Mode démonstration : données fictives enregistrées seulement dans ce navigateur. <button class="lien" data-action="reinit-demo">Réinitialiser</button></div>` : ''}
     ${c.asso.statut === 'suspendue' ? h`<div class="bandeau warn">Cette association est suspendue par l’administrateur de la plateforme : les données sont en lecture seule.</div>` : ''}
     ${enDirect && vue !== 'reunion' ? h`<div class="bandeau direct pas-imprime"><span class="point-direct"></span>Réunion en cours (${enDirect.hote || 'hôte non précisé'}). <a href="#/reunion/${enDirect.id}">Rejoindre</a>${enDirect.visio ? h` · <a href="${lienSur(enDirect.visio)}" target="_blank" rel="noopener">Visioconférence</a>` : ''}</div>` : ''}
+    <div class="imprime-seul entete-impression">${id.logo ? h`<img src="${id.logo}" alt="">` : ''}<div><b>${c.asso.charte?.nomComplet || c.asso.nom}</b>${c.asso.charte?.devise ? h`<div class="petit">${c.asso.charte.devise}</div>` : ''}</div></div>
     ${contenu}
   </main>
-  <nav id="barre-bas">${[['tableau', '▦', 'Accueil'], ['reunions', '◷', 'Réunions'], ['caisses', '¤', 'Caisses'], ['rapports', '▤', 'Rapports'], ['menu', '☰', 'Plus']]
-    .map(([id, ic, t]) => h`<a href="#/${id}" class="${actif === id ? 'on' : ''}"><span class="ic">${ic}</span>${t}</a>`)}</nav>
   </div>`;
+}
+
+/* ───────────── recherche globale ───────────── */
+const sansAccent = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+function rechercher(q) {
+  const c = ctx();
+  const t = sansAccent(q).trim();
+  if (t.length < 2) return [];
+  const ok = (...champs) => champs.some(x => sansAccent(x).includes(t));
+  const r = [];
+  for (const [mid, ic, titre] of MENU) if (ok(titre)) r.push({ ic, texte: titre, detail: 'Rubrique', lien: '#/' + mid });
+  for (const m of c.membres) if (ok(m.nom, m.appellation, m.foyer, m.telephone)) r.push({ ic: '☺', texte: m.nom, detail: [m.appellation, m.foyer].filter(Boolean).join(' · ') || 'Membre', lien: '#/membre/' + m.id });
+  for (const x of c.reunions) {
+    const d = x.date ? new Date(x.date + 'T12:00').toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }) : '';
+    if (ok(d, x.date, x.hote, x.lieu, x.pv)) r.push({ ic: '◷', texte: 'Réunion du ' + d, detail: x.hote ? 'chez ' + x.hote : '', lien: '#/reunion/' + x.id });
+  }
+  for (const e of c.emprunts) if (ok(nomMembre(e.membreId), c.membres.find(m => m.id === e.membreId)?.nom, e.remarque)) r.push({ ic: '⇄', texte: 'Prêt de ' + nomMembre(e.membreId), detail: fmt(e.principal), lien: '#/prets' });
+  for (const x of c.resolutions) if (ok(x.texte, x.responsable)) r.push({ ic: '✓', texte: x.texte, detail: 'Résolution', lien: '#/resolutions' });
+  return r.slice(0, 12);
+}
+function fermerDeroulants(sauf) {
+  for (const el of document.querySelectorAll('.deroulant')) if (el.id !== sauf) el.classList.add('cache');
+}
+/* Un clic ailleurs ferme les menus déroulants (sauf celui dans lequel on clique). */
+document.addEventListener('click', e => {
+  for (const el of document.querySelectorAll('.deroulant')) {
+    const zone = el.closest('.cloche-zone, .recherche');
+    if (!zone || !zone.contains(e.target)) el.classList.add('cache');
+  }
+}, true);
+document.addEventListener('focusin', e => { if (e.target.id === 'recherche' && e.target.value.trim()) document.getElementById('resultats')?.classList.remove('cache'); });
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') { fermerDeroulants(); document.getElementById('haut')?.classList.remove('cherche'); }
+  if (e.key === 'Enter' && e.target.id === 'recherche') {
+    const premier = document.querySelector('#resultats a');
+    if (premier) { e.preventDefault(); e.target.blur(); ACTIONS['aller-resultat'](premier); }
+  }
+});
+
+/* ───────────── message de bienvenue (une fois par connexion) ───────────── */
+function bienvenue() {
+  if (sessionStorage.getItem('dbmeet-bienvenue') === S.aid) return;
+  sessionStorage.setItem('dbmeet-bienvenue', S.aid);
+  const c = ctx();
+  const id = identiteAsso();
+  const nom = nomCompte();
+  const prenom = String(nom).split(/\s+/).find(x => x && x !== x.toUpperCase()) || String(nom).split(/\s+/)[0];
+  const heure = new Date().getHours();
+  const salut = heure < 5 || heure >= 18 ? 'Bonsoir' : 'Bonjour';
+  const notifs = notifications();
+  const d = document.getElementById('fenetre');
+  if (d.open) return;
+  d.innerHTML = h`<form method="dialog" class="bienvenue">
+    <div class="bienvenue-tete">${id.logo ? h`<img src="${id.logo}" alt="">` : h`<img src="icones/icone.svg" alt="">`}
+      <div><small>${c.asso.charte?.nomComplet || c.asso.nom}</small><h2>${salut} ${prenom} !</h2></div></div>
+    <div class="bienvenue-corps">
+      <p>Bienvenue dans l’espace de <b>${c.asso.nom}</b>. Vous êtes connecté(e) en tant que <b>${ROLES[role()] || role()}</b>.</p>
+      ${c.asso.charte?.devise ? h`<p class="devise">« ${c.asso.charte.devise} »</p>` : ''}
+      ${notifs.length ? h`<ul>${notifs.slice(0, 4).map(x => h`<li><span class="ic">${x.ic}</span> ${x.texte}</li>`)}</ul>` : h`<p class="petit">Rien de nouveau depuis votre dernière visite.</p>`}
+      <div class="boutons"><button class="btn" value="ok">Commencer</button></div>
+    </div></form>`.s;
+  d.setAttribute('style', id.style);
+  d.addEventListener('close', () => d.removeAttribute('style'), { once: true });
+  d.returnValue = '';
+  d.showModal();
 }
 
 export function lienSur(url) {
@@ -309,6 +449,7 @@ Object.assign(ACTIONS, {
       return;
     }
     localStorage.removeItem('dbmeet-asso');
+    sessionStorage.removeItem('dbmeet-bienvenue');
     S.aid = null; S.d = null; assosChargees = null;
     await S.moteur.deconnecter();
   },
@@ -337,6 +478,35 @@ Object.assign(ACTIONS, {
       await S.moteur.F.updateDoc(S.moteur.F.doc(S.moteur.db, 'associations', el.dataset.id), { statut: el.dataset.statut });
       toast('Statut mis à jour.'); chargerAdmin();
     } catch (e) { toast(e.message, true); }
+  },
+  cloche() {
+    const p = document.getElementById('notifs');
+    fermerDeroulants('notifs');
+    p.classList.toggle('cache');
+    if (!p.classList.contains('cache')) {
+      const vues = notifsVues();
+      for (const x of notifications()) vues.add(x.cle);
+      try { localStorage.setItem(CLE_VUES, JSON.stringify([...vues].slice(-200))); } catch {}
+      document.querySelector('.cloche .pastille')?.remove();
+    }
+  },
+  'menu-compte'() { fermerDeroulants('menu-compte'); document.getElementById('menu-compte').classList.toggle('cache'); },
+  'ouvrir-recherche'() {
+    const haut = document.getElementById('haut');
+    haut.classList.toggle('cherche');
+    if (haut.classList.contains('cherche')) document.getElementById('recherche').focus();
+  },
+  rechercher(el) {
+    const zone = document.getElementById('resultats');
+    const res = rechercher(el.value);
+    zone.classList.toggle('cache', !el.value.trim());
+    zone.innerHTML = (res.length
+      ? h`${res.map(x => h`<a href="${x.lien}" data-action="aller-resultat"><span class="ic">${x.ic}</span><span><b>${x.texte}</b>${x.detail ? h`<small>${x.detail}</small>` : ''}</span></a>`)}`
+      : h`<p class="petit" style="padding:12px">${el.value.trim().length < 2 ? 'Tapez au moins 2 lettres.' : 'Aucun résultat.'}</p>`).s;
+  },
+  'aller-resultat'(el) {
+    document.getElementById('haut')?.classList.remove('cherche');
+    location.hash = el.getAttribute('href');
   },
   async 'reinit-demo'() {
     S.moteur.reinitialiserDemo(); S.moteur.notifier(); toast('Démonstration réinitialisée.');
@@ -392,6 +562,10 @@ document.addEventListener('change', async e => {
   const f = ACTIONS[el.dataset.change];
   if (!f) return;
   try { await f(el, e); } catch (err) { console.error(err); toast(traduireErreur(err), true); }
+});
+document.addEventListener('input', e => {
+  const el = e.target.closest('[data-input]');
+  if (el) ACTIONS[el.dataset.input]?.(el, e);
 });
 document.addEventListener('submit', async e => {
   const f = e.target.closest('form[data-submit]');
