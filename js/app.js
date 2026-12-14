@@ -5,6 +5,7 @@ import { MoteurDemo, MoteurFirebase } from './donnees.js';
 import { ROLES, peut, CAISSES_PAR_DEFAUT, PARAMETRES_PAR_DEFAUT, format, situationEmprunt } from './calculs.js';
 import { h, brut, esc, toast } from './ui.js';
 import { VUES, ACTIONS, COULEUR, LOGO } from './vues.js';
+import './statistiques.js';
 
 /* ───────────── état global ───────────── */
 export const S = {
@@ -164,6 +165,7 @@ const MENU = [
   ['resolutions', '✓', 'Résolutions'],
   ['paiements', '▣', 'Paiements'],
   ['rapports', '▤', 'Rapports'],
+  ['statistiques', '▥', 'Statistiques'],
   ['cassation', '⟲', 'Cassation'],
   ['parametres', '⚙', 'Paramètres'],
 ];

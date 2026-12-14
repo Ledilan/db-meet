@@ -4,7 +4,7 @@
 const VERSION = 'dbmeet-v1.5.0';
 const COQUILLE = [
   './', './index.html', './manifest.webmanifest', './css/app.css',
-  './js/app.js', './js/vues.js', './js/calculs.js', './js/donnees.js', './js/demo.js', './js/ui.js', './js/config.js',
+  './js/app.js', './js/vues.js', './js/calculs.js', './js/donnees.js', './js/demo.js', './js/ui.js', './js/config.js', './js/statistiques.js', './js/calculs-stats.js',
   './icones/icone.svg', './icones/icone-192.png', './icones/icone-512.png',
 ];
 
