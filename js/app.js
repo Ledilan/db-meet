@@ -61,6 +61,8 @@ export function aller(hash) { if (location.hash === hash) rendre(); else locatio
 
 /* ───────────── démarrage ───────────── */
 async function demarrer() {
+  if (window.__dbmeetDemarre) return; // une seule instance (copie en ligne ou embarquée)
+  window.__dbmeetDemarre = true;
   enregistrerServiceWorker();
   const mode = localStorage.getItem('dbmeet-mode');
   S.moteur = mode === 'demo' || !configure ? new MoteurDemo() : new MoteurFirebase(FIREBASE);
@@ -197,8 +199,8 @@ export function notifications() {
   const c = ctx();
   const moi = monRole()?.membreId;
   const l = [];
-  if (S.majDispo && !embarque()) l.push({ cle: 'maj-' + S.majDispo, ic: '⟳', texte: `Version ${S.majDispo} en cours de publication : elle s’installera à la prochaine ouverture`, lien: '#/tableau' });
-  if (S.majDispo && embarque()) l.push({ cle: 'maj-' + S.majDispo, ic: '⬇', texte: `Nouvelle version ${S.majDispo} disponible : touchez pour télécharger la mise à jour`, lien: APPLICATION.apk, fort: true });
+  if (S.majDispo && (!embarque() || enLigneDansApk())) l.push({ cle: 'maj-' + S.majDispo, ic: '⟳', texte: `Version ${S.majDispo} en cours de publication : elle s’installera à la prochaine ouverture`, lien: '#/tableau' });
+  if (S.majDispo && embarque() && !enLigneDansApk()) l.push({ cle: 'maj-' + S.majDispo, ic: '⬇', texte: `Nouvelle version ${S.majDispo} disponible : touchez pour télécharger la mise à jour`, lien: APPLICATION.apk, fort: true });
   if (S.majFaite) l.push({ cle: 'majok-' + S.majFaite.a, ic: '★', texte: `Application mise à jour : version ${S.majFaite.a} (avant ${S.majFaite.de})`, lien: '#/tableau' });
   const enDirect = c.reunions.find(x => x.statut === 'en_cours');
   if (enDirect) l.push({ cle: 'direct-' + enDirect.id, ic: '●', texte: `Réunion en cours chez ${enDirect.hote || 'l’hôte'}`, lien: '#/reunion/' + enDirect.id, fort: true });
@@ -614,6 +616,8 @@ document.addEventListener('click', e => {
      ouverture ; si une nouvelle version paraît pendant l'utilisation, l'application se recharge d'elle-même.
    - APK avec fichiers embarqués (sans réseau vers GitHub Pages) : une notification propose de télécharger la nouvelle APK. */
 const embarque = () => !!window.Capacitor?.isNativePlatform?.() && location.hostname === 'localhost';
+// Version en ligne chargée dans l'APK : les mises à jour arrivent seules, pas besoin de télécharger une APK.
+const enLigneDansApk = () => embarque() && window.__dbmeetSource === 'en ligne';
 const plusRecente = (a, b) => {
   const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number);
   for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); }
@@ -626,7 +630,7 @@ async function verifierMiseAJour() {
     const v = ((await r.text()).match(/version:\s*'([\d.]+)'/) || [])[1];
     if (!v || !plusRecente(v, APPLICATION.version)) return;
     S.majDispo = v;
-    if (!embarque() && sessionStorage.getItem('dbmeet-maj-tentee') !== v) {
+    if ((!embarque() || enLigneDansApk()) && sessionStorage.getItem('dbmeet-maj-tentee') !== v) {
       // Version web : on recharge (une seule fois par version) dès que l'utilisateur n'est pas en train de saisir.
       sessionStorage.setItem('dbmeet-maj-tentee', v);
       const recharger = () => { if (!document.getElementById('fenetre')?.open) location.reload(); else setTimeout(recharger, 15000); };

@@ -31,14 +31,8 @@ jobs:
           cp icones/android-avant.png assets/icon-foreground.png
           cp icones/android-fond.png assets/icon-background.png
           npx capacitor-assets generate --android || echo "Icônes par défaut conservées"
-          # Si la version GitHub Pages répond, l'APK la charge (mises à jour automatiques) ;
-          # les fichiers embarqués servent de secours sans réseau.
-          if curl -sf -o /dev/null https://ledilan.github.io/db-meet/js/config.js; then
-            node -e "const f='capacitor.config.json',c=require('./'+f);c.server={...c.server,url:'https://ledilan.github.io/db-meet/',errorPath:'index.html'};require('fs').writeFileSync(f,JSON.stringify(c,null,2))"
-            echo "MODE=en ligne (GitHub Pages)" >> $GITHUB_ENV
-          else
-            echo "MODE=fichiers embarqués" >> $GITHUB_ENV
-          fi
+          # L'APK embarque l'application ; au démarrage, js/demarrage.js charge la version GitHub Pages si elle répond.
+          echo "MODE=embarquée + mise à jour en ligne" >> $GITHUB_ENV
           cat capacitor.config.json
           npx cap sync android
       - name: Numéro de version
