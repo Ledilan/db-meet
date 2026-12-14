@@ -1,0 +1,22 @@
+# Temporaire : exporte, chiffrée avec une clé publique fournie, la clé de signature conservée dans le cache.
+name: Exporter la clé de signature (temporaire)
+on:
+  workflow_dispatch:
+    inputs:
+      cle_publique: { description: 'Clé publique RSA (PEM, base64)', required: true }
+jobs:
+  exporter:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/cache/restore@v4
+        with: { path: ~/.android/debug.keystore, key: dbmeet-cle-android-v1, fail-on-cache-miss: true }
+      - name: Chiffrer
+        env: { PUB: '${{ inputs.cle_publique }}' }
+        run: |
+          echo "$PUB" | base64 -d > pub.pem
+          openssl rand -out k.bin 32
+          openssl enc -aes-256-cbc -pbkdf2 -salt -in ~/.android/debug.keystore -out cle.enc -pass file:k.bin
+          openssl pkeyutl -encrypt -pubin -inkey pub.pem -in k.bin -out k.enc
+          rm k.bin
+      - uses: actions/upload-artifact@v4
+        with: { name: cle-chiffree, path: "cle.enc\nk.enc", retention-days: 1 }
