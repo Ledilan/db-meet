@@ -8,6 +8,7 @@ import {
 } from './calculs.js';
 import { h, brut, dateFr, toast, formulaire, confirmer, options, telecharger, graphiqueBarres } from './ui.js';
 import { nouvelId } from './donnees.js';
+import { APPLICATION } from './config.js';
 
 export const VUES = {};
 export const ACTIONS = {};
@@ -504,7 +505,7 @@ VUES.membres = () => {
     const ep = cm.parCaisse.find(x => x.caisse === 'epargne');
     const pret = c.emprunts.filter(e => e.membreId === m.id).map(e => situationEmprunt(e, c.mouvements)).reduce((s, e) => s + (e.statut === 'en_cours' ? e.reste : 0), 0);
     const { compte } = accesMembre(m, c);
-    return h`<tr class="cliquable" data-lien="#/membre/${m.id}"><td><b>${m.nom}</b>${m.appellation && m.appellation !== m.nom ? h`<div class="petit">${m.appellation}</div>` : ''}
+    return h`<tr class="cliquable" data-lien="#/membre/${m.id}"><td><span class="nom-photo">${m.photo && PHOTO.test(m.photo) ? h`<img class="photo-membre" src="${m.photo}" alt="">` : h`<span class="photo-membre initiales">${(m.appellation || m.nom || '?').trim().charAt(0).toUpperCase()}</span>`}<span><b>${m.nom}</b>${m.appellation && m.appellation !== m.nom ? h`<div class="petit">${m.appellation}</div>` : ''}${m.profession || m.ville ? h`<div class="petit">${[m.profession, m.ville].filter(Boolean).join(' · ')}</div>` : ''}</span></span>
         <div class="mob-seul petit">${m.foyer || ''}${!gere && compte ? ' · ' + ROLES[compte.role] : ''}</div></td>
       <td class="mob-cache">${m.foyer || '—'}</td><td class="mob-cache">${m.statut === 'actif' || !m.statut ? (compte ? etiq([ROLES[compte.role], compte.role === 'membre' ? 'ok' : '']) : etiq(statut.actif)) : etiq(statut[m.statut] || statut.actif)}</td>
       ${gere ? h`<td>${celluleAcces(m, c, demo)}</td>` : ''}
@@ -544,6 +545,7 @@ VUES.membre = id => {
     <p class="petit">${m.appellation || ''}${m.foyer ? ' · foyer ' + m.foyer : ''}${m.telephone ? ' · ' + m.telephone : ''}${comptes.length ? ' · compte : ' + comptes.map(r => ROLES[r.role]).join(', ') : ''}</p></div>
     <div class="actions">${peutEcrire('membres') ? h`<button class="btn sec" data-action="modifier-membre" data-id="${id}">Modifier</button>` : ''}
     <button class="btn sec" data-action="imprimer">Imprimer le relevé</button><button class="btn sec" data-action="csv-membre" data-id="${id}">CSV</button></div></div>
+  ${carteIdentite(m)}
   ${droit('acces') ? h`<div class="carte pas-imprime"><h2>Accès à l’application</h2>
     ${comptes.length ? comptes.map(r => h`<div class="ligne-acces"><div><b>${r.nom || r.email}</b>${r.email ? h`<div class="petit">${r.email}${r.telephone ? ' · ' + r.telephone : ''}</div>` : ''}</div>
       <div>${r.id === S.utilisateur.uid && S.moteur.mode !== 'demo' ? h`<span class="etiq ok">${ROLES[r.role]}</span> <span class="petit">(vous)</span>`
@@ -559,16 +561,61 @@ VUES.membre = id => {
       <td class="num">${x.sens === 'entree' ? fmtc(x.montant) : ''}</td><td class="num">${x.sens === 'sortie' ? fmtc(x.montant) : ''}</td><td class="num">${x.sens === 'imputation' ? fmtc(x.montant) : ''}</td></tr>`)}</tbody></table>` : h`<p class="vide">Aucune opération.</p>`}</div>`;
 };
 
+const SITUATIONS = [['', '—'], ['celibataire', 'Célibataire'], ['marie', 'Marié(e)'], ['union', 'Union libre'], ['veuf', 'Veuf / veuve'], ['divorce', 'Divorcé(e)']];
+const SEXES = [['', '—'], ['F', 'Femme'], ['M', 'Homme']];
+export const PHOTO = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/;
+
 async function formMembre(m = { categorie: 'titulaire', statut: 'actif' }) {
   const foyers = [...new Set(ctx().membres.map(x => x.foyer).filter(Boolean))];
-  return formulaire(m.id ? 'Modifier le membre' : 'Nouveau membre', h`
+  const photo = m.photo && PHOTO.test(m.photo) ? m.photo : '';
+  const v = await formulaire(m.id ? 'Modifier le membre' : 'Nouveau membre', h`
+    <div class="photo-form"><img id="apercu-photo" class="photo-membre grande" src="${photo || 'icones/icone.svg'}" alt="">
+      <label style="flex:1">Photo<input type="file" accept="image/*" data-change="photo-membre"></label>
+      <input type="hidden" name="photo" value="${photo}"></div>
     <label>Nom complet<input name="nom" required value="${m.nom || ''}"></label>
     <label>Appellation usuelle (surnom)<input name="appellation" value="${m.appellation || ''}"></label>
     <div class="ligne-form"><label>Catégorie<select name="categorie">${options([['titulaire', 'Titulaire'], ['enfant', 'Enfant / jeune']], m.categorie)}</select></label>
     <label>Statut<select name="statut">${options([['actif', 'Actif'], ['inactif', 'Inactif'], ['decede', 'Décédé(e)']], m.statut)}</select></label></div>
-    <div class="ligne-form"><label>Foyer<input name="foyer" list="foyers" value="${m.foyer || ''}"></label><label>Téléphone<input name="telephone" type="tel" value="${m.telephone || ''}"></label></div>
+    <div class="ligne-form"><label>Sexe<select name="sexe">${options(SEXES, m.sexe || '')}</select></label>
+    <label>Foyer / famille<input name="foyer" list="foyers" value="${m.foyer || ''}"></label></div>
     <datalist id="foyers">${foyers.map(f => h`<option value="${f}">`)}</datalist>
+    <div class="ligne-form"><label>Date de naissance<input type="date" name="dateNaissance" value="${m.dateNaissance || ''}"></label>
+    <label>Lieu de naissance<input name="lieuNaissance" value="${m.lieuNaissance || ''}"></label></div>
+    <div class="ligne-form"><label>Profession<input name="profession" value="${m.profession || ''}"></label>
+    <label>Employeur / activité<input name="employeur" value="${m.employeur || ''}"></label></div>
+    <div class="ligne-form"><label>Domicile (quartier)<input name="domicile" value="${m.domicile || ''}" placeholder="Ex. Bonamoussadi"></label>
+    <label>Ville<input name="ville" value="${m.ville || ''}" placeholder="Ex. Douala"></label></div>
+    <div class="ligne-form"><label>Pays<input name="pays" value="${m.pays || ''}" placeholder="Cameroun"></label>
+    <label>E-mail<input type="email" name="email" value="${m.email || ''}"></label></div>
+    <div class="ligne-form"><label>Téléphone<input name="telephone" type="tel" value="${m.telephone || ''}"></label>
+    <label>WhatsApp<input name="whatsapp" type="tel" value="${m.whatsapp || ''}" placeholder="si différent"></label></div>
+    <div class="ligne-form"><label>Situation familiale<select name="situation">${options(SITUATIONS, m.situation || '')}</select></label>
+    <label>Conjoint(e)<input name="conjoint" value="${m.conjoint || ''}"></label></div>
+    <div class="ligne-form"><label>Membre depuis<input type="date" name="dateAdhesion" value="${m.dateAdhesion || ''}"></label>
+    <label>Personne à prévenir (nom, tél.)<input name="urgence" value="${m.urgence || ''}"></label></div>
     <label>Remarque<input name="remarque" value="${m.remarque || ''}"></label>`);
+  if (v && v.photo && !PHOTO.test(v.photo)) v.photo = '';
+  return v;
+}
+
+/* Fiche d'identité d'un membre (photo, profession, domicile…). */
+function carteIdentite(m) {
+  const age = m.dateNaissance ? Math.floor((Date.now() - new Date(m.dateNaissance)) / 31557600000) : null;
+  const tel = String(m.whatsapp || m.telephone || '').replace(/[^\d]/g, '');
+  const lignes = [
+    ['Profession', [m.profession, m.employeur].filter(Boolean).join(' · ')],
+    ['Domicile', [m.domicile, m.ville, m.pays].filter(Boolean).join(', ')],
+    ['Naissance', m.dateNaissance ? `${dateFr(m.dateNaissance)}${m.lieuNaissance ? ' à ' + m.lieuNaissance : ''}${age !== null && age >= 0 ? ` (${age} ans)` : ''}` : (m.lieuNaissance || '')],
+    ['Situation', [m.situation ? (SITUATIONS.find(x => x[0] === m.situation) || [])[1] : '', m.conjoint ? 'conjoint(e) : ' + m.conjoint : ''].filter(Boolean).join(' · ')],
+    ['Téléphone', [m.telephone, m.whatsapp && m.whatsapp !== m.telephone ? 'WhatsApp ' + m.whatsapp : ''].filter(Boolean).join(' · ')],
+    ['E-mail', m.email || ''],
+    ['Foyer', m.foyer || ''],
+    ['Membre depuis', m.dateAdhesion ? dateFr(m.dateAdhesion) : ''],
+    ['À prévenir', m.urgence || ''],
+  ].filter(([, v]) => v);
+  return h`<div class="carte identite"><img class="photo-membre grande" src="${m.photo && PHOTO.test(m.photo) ? m.photo : 'icones/icone.svg'}" alt="">
+    <div class="identite-infos">${lignes.length ? h`<dl>${lignes.map(([k, v]) => h`<dt>${k}</dt><dd>${v}</dd>`)}</dl>` : h`<p class="petit">Aucune information complémentaire. ${peutEcrire('membres') ? 'Utilisez « Modifier » pour ajouter la photo, la profession, le domicile…' : ''}</p>`}
+    ${tel ? h`<p class="contacts"><a class="btn sec petit" href="tel:+${tel.length === 9 ? '237' + tel : tel}">Appeler</a> <a class="btn sec petit" href="https://wa.me/${tel.length === 9 ? '237' + tel : tel}" target="_blank" rel="noopener">WhatsApp</a></p>` : ''}</div></div>`;
 }
 const etiqPret = e => e.enRetard ? h`<span class="etiq danger">En retard</span>` : e.statut === 'solde' ? h`<span class="etiq ok">Soldé</span>` : h`<span class="etiq warn">En cours</span>`;
 
@@ -854,17 +901,26 @@ VUES.parametres = () => {
   </div></div>`;
 };
 
+/** Message d'invitation : lien de l'application Android + code à saisir (et lien web si l'application est en ligne). */
+export function messageInvitation(code, m, asso) {
+  const web = APPLICATION.web ? `${APPLICATION.web.replace(/\/$/, '')}/#/rejoindre/${code}` : '';
+  return `Bonjour${m ? ' ' + (m.appellation || m.nom) : ''}, vous êtes invité(e) à rejoindre ${asso} sur l’application db_meet.\n\n`
+    + `1) Téléchargez l’application Android : ${APPLICATION.apk}\n`
+    + `2) Installez-la (autorisez l’installation si le téléphone le demande), ouvrez-la et créez votre compte avec votre e-mail et un mot de passe.\n`
+    + `3) Touchez « Rejoindre » et saisissez ce code d’invitation :\n${code}\n`
+    + (web ? `\nSur ordinateur, ouvrez simplement : ${web}\n` : '')
+    + `\nLe code ne sert qu’une fois et vous est personnel.`;
+}
+
 async function partagerInvitation(code, membreId) {
   const c = ctx();
   const m = c.membres.find(x => x.id === membreId);
-  const lien = `${location.origin}${location.pathname}#/rejoindre/${code}`;
-  const message = `Bonjour${m ? ' ' + (m.appellation || m.nom) : ''}, vous êtes invité(e) à rejoindre ${c.asso.nom} sur db_meet. `
-    + `Ouvrez ce lien : ${lien} (ou, dans l’application, créez votre compte puis saisissez le code ${code} dans « Rejoindre »).`;
+  const message = messageInvitation(code, m, c.asso.nom);
   const tel = String(m?.telephone || '').replace(/[^\d]/g, '');
   const wa = `https://wa.me/${tel.length === 9 ? '237' + tel : tel}?text=${encodeURIComponent(message)}`;
   navigator.clipboard?.writeText(message).catch(() => {});
   await formulaire('Invitation prête', h`<p>Envoyez ce message${m ? h` à <b>${m.nom}</b>` : ''} (il est déjà copié) :</p>
-    <p class="message-invitation">${message}</p>
+    <p class="message-invitation" style="white-space:pre-line">${message}</p>
     <div class="boutons-ligne"><a class="btn" href="${wa}" target="_blank" rel="noopener">Envoyer par WhatsApp</a>
     <button type="button" class="btn sec" data-action="copier" data-texte="${message}">Copier le message</button>
     <button type="button" class="btn sec" data-action="copier" data-texte="${code}">Copier le code</button></div>
@@ -873,16 +929,16 @@ async function partagerInvitation(code, membreId) {
 
 function carteAcces(c, demo, invitationsSeules = false) {
   const inv = c.invitations.filter(i => !i.utilisePar);
-  const lien = code => `${location.origin}${location.pathname}#/rejoindre/${code}`;
+  const lien = i => messageInvitation(i.id, c.membres.find(m => m.id === i.membreId), c.asso.nom);
   return h`<div class="carte"><h2>${invitationsSeules ? 'Invitations' : 'Accès et profils'}</h2>
     ${invitationsSeules ? '' : h`<p style="margin-bottom:8px"><a href="#/membres">Gérer les profils dans Membres ›</a></p>`}
     ${invitationsSeules ? '' : h`<table><tbody>${c.roles.map(r => h`<tr><td><b>${r.nom || r.email || r.id}</b>${r.email ? h`<div class="petit">${r.email}</div>` : ''}${r.membreId ? h`<div class="petit">Fiche : ${nomMembre(r.membreId)}</div>` : ''}</td>
       <td>${ROLES[r.role] || r.role}</td><td>${r.id !== S.utilisateur.uid || demo ? h`<button class="lien" data-action="modifier-acces" data-id="${r.id}">Modifier</button>` : h`<a class="lien" href="#/profil">Mon profil</a>`}</td></tr>`)}</tbody></table>`}
     <h3 style="margin-top:14px">Invitations en attente</h3>
     ${inv.length ? h`<table><tbody>${inv.map(i => h`<tr><td><code>${i.id}</code><div class="petit">${ROLES[i.role]}${i.membreId ? ' · ' + nomMembre(i.membreId) : ''}</div></td>
-      <td><button class="lien" data-action="copier" data-texte="${lien(i.id)}">Copier le lien</button> · <button class="lien" data-action="copier" data-texte="${i.id}">Copier le code</button> · <button class="lien danger" data-action="annuler-invitation" data-id="${i.id}">Annuler</button></td></tr>`)}</tbody></table>` : h`<p class="petit">Aucune.</p>`}
+      <td><button class="lien" data-action="copier" data-texte="${lien(i)}">Copier le message</button> · <button class="lien" data-action="copier" data-texte="${i.id}">Copier le code</button> · <button class="lien danger" data-action="annuler-invitation" data-id="${i.id}">Annuler</button></td></tr>`)}</tbody></table>` : h`<p class="petit">Aucune.</p>`}
     <p style="margin-top:10px"><button class="btn" data-action="inviter">+ Inviter un membre</button></p>
-    <p class="petit" style="margin-top:8px">Chaque invitation ne sert qu’une fois. Envoyez le lien par WhatsApp ou SMS à la personne concernée. Avec l’application Android, la personne crée son compte puis saisit le code dans « Rejoindre ».</p></div>`;
+    <p class="petit" style="margin-top:8px">Chaque invitation ne sert qu’une fois. Le message contient le lien de téléchargement de l’application Android et le code à saisir dans « Rejoindre ».</p></div>`;
 }
 
 Object.assign(ACTIONS, {
@@ -1124,6 +1180,15 @@ Object.assign(ACTIONS, {
     await ecrire('roles', { ...r, role: el.value });
     toast(`${r.nom || r.email} : ${ROLES[el.value]}.`);
   },
+  async 'photo-membre'(el) {
+    const f = el.files[0];
+    if (!f) return;
+    try {
+      const d = await reduireImage(f, 240, 0.8);
+      el.closest('form').querySelector('input[name=photo]').value = d;
+      document.getElementById('apercu-photo').src = d;
+    } catch { toast('Image illisible.', true); }
+  },
   async 'charger-logo'(el) {
     const f = el.files[0];
     if (!f) return;
@@ -1149,7 +1214,7 @@ Object.assign(ACTIONS, {
 });
 
 /** Réduit une image à `cote` px maximum et la renvoie en data URL (PNG si transparence possible, sinon JPEG). */
-function reduireImage(fichier, cote) {
+function reduireImage(fichier, cote, qualiteJpeg = null) {
   return new Promise((ok, ko) => {
     const url = URL.createObjectURL(fichier);
     const img = new Image();
@@ -1159,8 +1224,8 @@ function reduireImage(fichier, cote) {
       cv.width = Math.round(img.width * k); cv.height = Math.round(img.height * k);
       cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
       URL.revokeObjectURL(url);
-      let d = cv.toDataURL('image/png');
-      if (d.length > 150000) d = cv.toDataURL('image/jpeg', 0.85);
+      let d = qualiteJpeg ? cv.toDataURL('image/jpeg', qualiteJpeg) : cv.toDataURL('image/png');
+      if (d.length > 150000) d = cv.toDataURL('image/jpeg', 0.8);
       ok(d);
     };
     img.onerror = () => { URL.revokeObjectURL(url); ko(new Error('image')); };

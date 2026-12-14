@@ -132,3 +132,10 @@ test('seul le président modifie la charte graphique', async () => {
   await assertFails(updateDoc(doc(db('sec'), 'associations', A), { charte }));
   await assertFails(updateDoc(doc(db('pres'), 'associations', A), { charte: { logo: 'x'.repeat(300001) } }));
 });
+
+test('photo de membre : taille limitée', async () => {
+  const m = doc(db('sec'), 'associations', A, 'membres', 'm9');
+  await assertSucceeds(setDoc(m, { nom: 'X', photo: 'data:image/jpeg;base64,AAAA', profession: 'Enseignant' }));
+  await assertFails(setDoc(m, { nom: 'X', photo: 'x'.repeat(250001) }));
+  await assertFails(setDoc(doc(db('mem'), 'associations', A, 'membres', 'm9'), { nom: 'Y' }));
+});

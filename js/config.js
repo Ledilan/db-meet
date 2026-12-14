@@ -15,6 +15,10 @@ export const FIREBASE = {
 export const APPLICATION = {
   nom: 'db_meet',
   editeur: 'D&B Informatique',
-  version: '1.5.1',
+  version: '1.6.0',
   support: 'https://dbinformatique.cm',
+  // Lien de téléchargement de l'application Android (APK publié par GitHub Actions).
+  apk: 'https://github.com/Ledilan/db-meet/releases/download/apk/db-meet.apk',
+  // Adresse web publique de l'application, une fois en ligne (ex. https://meet.dbinformatique.cm). Vide = pas de lien web.
+  web: '',
 };

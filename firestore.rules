@@ -116,7 +116,9 @@ service cloud.firestore {
 
       match /membres/{id} {
         allow read: if lecture(aid);
-        allow create, update, delete: if ecrit(aid, ['president', 'secretaire']);
+        allow create, update: if ecrit(aid, ['president', 'secretaire'])
+          && (!('photo' in request.resource.data) || (request.resource.data.photo is string && request.resource.data.photo.size() < 250000));
+        allow delete: if ecrit(aid, ['president', 'secretaire']);
       }
 
       match /reunions/{id} {

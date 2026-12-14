@@ -73,6 +73,19 @@ h3{font-size:15px;margin-bottom:8px}
 #pied-page{margin-top:auto;border-top:1px solid var(--ligne);background:var(--blanc);color:var(--gris);font-size:12.5px;padding:14px 20px calc(14px + env(safe-area-inset-bottom));display:flex;justify-content:space-between;gap:6px 16px;flex-wrap:wrap}
 #pied-page span{max-width:1320px}
 body.sans-defilement{overflow:hidden}
+/* photos et fiche d'identité des membres */
+.photo-membre{width:36px;height:36px;border-radius:50%;object-fit:cover;flex:0 0 36px;background:var(--pale)}
+.photo-membre.grande{width:96px;height:96px;flex-basis:96px;border-radius:16px}
+.photo-membre.initiales{display:inline-flex;align-items:center;justify-content:center;font-weight:700;color:var(--indigo);font-size:15px}
+.nom-photo{display:flex;align-items:center;gap:10px}
+.photo-form{display:flex;align-items:center;gap:14px;margin-bottom:6px}
+.identite{display:flex;gap:18px;align-items:flex-start}
+.identite-infos{flex:1;min-width:0}
+.identite dl{display:grid;grid-template-columns:max-content 1fr;gap:6px 14px;font-size:14px}
+.identite dt{color:var(--gris)}
+.identite dd{margin:0;overflow-wrap:anywhere}
+.identite .contacts{margin-top:12px;display:flex;gap:8px;flex-wrap:wrap}
+@media (max-width:720px){.identite{flex-direction:column;align-items:center}.identite dl{grid-template-columns:1fr;gap:0 0}.identite dt{font-size:12px;margin-top:8px}}
 #nav a{display:flex;align-items:center;gap:7px;padding:10px 12px 11px;color:#C6CCF2;font-size:14px;font-weight:600;white-space:nowrap;border-bottom:3px solid transparent}
 #nav a:hover{color:#fff;text-decoration:none}
 #nav a.on{color:#fff;border-bottom-color:var(--corail)}

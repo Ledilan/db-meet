@@ -1,7 +1,7 @@
 /* db_meet — service worker : l'application s'ouvre même sans réseau.
    Les données Firestore ont leur propre cache hors ligne : on ne les met jamais en cache ici.
    Changer VERSION à chaque mise en ligne pour que les téléphones reprennent les nouveaux fichiers. */
-const VERSION = 'dbmeet-v1.5.1';
+const VERSION = 'dbmeet-v1.6.0';
 const COQUILLE = [
   './', './index.html', './manifest.webmanifest', './css/app.css',
   './js/app.js', './js/vues.js', './js/calculs.js', './js/donnees.js', './js/demo.js', './js/ui.js', './js/config.js', './js/statistiques.js', './js/calculs-stats.js',
