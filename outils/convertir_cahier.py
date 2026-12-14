@@ -187,6 +187,8 @@ def convertir(d, comp):
         "association": {"parametres": comp.get("parametres", {})},
         "membres": membres, "reunions": reunions, "mouvements": mouvements,
         "emprunts": emprunts, "resolutions": resolutions, "paiements": [],
+        # Identifiants d'un import précédent à effacer (corrections du cahier).
+        **({"supprimer": comp["supprimer"]} if comp.get("supprimer") else {}),
     }
 
 

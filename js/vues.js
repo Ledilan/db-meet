@@ -1028,6 +1028,10 @@ Object.assign(ACTIONS, {
     }
     const ops = [];
     for (const k of ['membres', 'reunions', 'emprunts', 'resolutions', 'mouvements', 'paiements']) for (const doc of d[k] || []) ops.push({ col: k, doc });
+    // Éléments d'un import précédent devenus caducs (corrections du cahier).
+    for (const k of ['mouvements', 'emprunts', 'resolutions']) for (const id of d.supprimer?.[k] || []) {
+      if (typeof id === 'string' && !(d[k] || []).some(x => x.id === id)) ops.push({ col: k, id, supprimer: true });
+    }
     toast(`Import de ${ops.length} éléments…`);
     await lot(ops);
     el.value = '';
