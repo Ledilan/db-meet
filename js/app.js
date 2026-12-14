@@ -197,6 +197,9 @@ export function notifications() {
   const c = ctx();
   const moi = monRole()?.membreId;
   const l = [];
+  if (S.majDispo && !embarque()) l.push({ cle: 'maj-' + S.majDispo, ic: '⟳', texte: `Version ${S.majDispo} en cours de publication : elle s’installera à la prochaine ouverture`, lien: '#/tableau' });
+  if (S.majDispo && embarque()) l.push({ cle: 'maj-' + S.majDispo, ic: '⬇', texte: `Nouvelle version ${S.majDispo} disponible : touchez pour télécharger la mise à jour`, lien: APPLICATION.apk, fort: true });
+  if (S.majFaite) l.push({ cle: 'majok-' + S.majFaite.a, ic: '★', texte: `Application mise à jour : version ${S.majFaite.a} (avant ${S.majFaite.de})`, lien: '#/tableau' });
   const enDirect = c.reunions.find(x => x.statut === 'en_cours');
   if (enDirect) l.push({ cle: 'direct-' + enDirect.id, ic: '●', texte: `Réunion en cours chez ${enDirect.hote || 'l’hôte'}`, lien: '#/reunion/' + enDirect.id, fort: true });
   const auj = new Date().toISOString().slice(0, 10);
@@ -606,8 +609,45 @@ document.addEventListener('click', e => {
   if (e.target.closest('#nav a')) { document.getElementById('haut')?.classList.remove('tiroir'); document.body.classList.remove('sans-defilement'); }
 });
 
+/* ───────────── mises à jour ─────────────
+   - Version web (navigateur, ou APK qui charge la version GitHub Pages) : les fichiers sont pris sur le réseau à chaque
+     ouverture ; si une nouvelle version paraît pendant l'utilisation, l'application se recharge d'elle-même.
+   - APK avec fichiers embarqués (sans réseau vers GitHub Pages) : une notification propose de télécharger la nouvelle APK. */
+const embarque = () => !!window.Capacitor?.isNativePlatform?.() && location.hostname === 'localhost';
+const plusRecente = (a, b) => {
+  const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number);
+  for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); }
+  return false;
+};
+async function verifierMiseAJour() {
+  try {
+    const r = await fetch(`https://raw.githubusercontent.com/${APPLICATION.depot}/main/js/config.js?t=${Date.now()}`, { cache: 'no-store' });
+    if (!r.ok) return;
+    const v = ((await r.text()).match(/version:\s*'([\d.]+)'/) || [])[1];
+    if (!v || !plusRecente(v, APPLICATION.version)) return;
+    S.majDispo = v;
+    if (!embarque() && sessionStorage.getItem('dbmeet-maj-tentee') !== v) {
+      // Version web : on recharge (une seule fois par version) dès que l'utilisateur n'est pas en train de saisir.
+      sessionStorage.setItem('dbmeet-maj-tentee', v);
+      const recharger = () => { if (!document.getElementById('fenetre')?.open) location.reload(); else setTimeout(recharger, 15000); };
+      setTimeout(recharger, 3000);
+      toast(`Nouvelle version ${v} : mise à jour automatique…`);
+    } else if (S.d) rendre();
+  } catch { /* pas de réseau : on réessaiera plus tard */ }
+}
+function suivreMisesAJour() {
+  const avant = localStorage.getItem('dbmeet-version');
+  if (avant && avant !== APPLICATION.version) S.majFaite = { de: avant, a: APPLICATION.version };
+  localStorage.setItem('dbmeet-version', APPLICATION.version);
+  if (!APPLICATION.depot) return;
+  setTimeout(verifierMiseAJour, 8000);
+  setInterval(verifierMiseAJour, 30 * 60 * 1000);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') verifierMiseAJour(); });
+}
+
 function enregistrerServiceWorker() {
-  if (window.Capacitor?.isNativePlatform?.()) return; // application Android : les fichiers sont déjà dans l'APK
+  suivreMisesAJour();
+  if (embarque()) return; // APK : les fichiers sont déjà dans l'application
   if ('serviceWorker' in navigator && location.protocol === 'https:' || location.hostname === 'localhost') {
     navigator.serviceWorker?.register('sw.js').catch(() => {});
   }

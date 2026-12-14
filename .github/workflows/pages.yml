@@ -1,0 +1,32 @@
+# Publie l'application sur GitHub Pages (https://ledilan.github.io/db-meet/) à chaque mise à jour de main.
+# L'APK charge cette version : les téléphones reçoivent donc les mises à jour sans réinstaller.
+# Prérequis (une seule fois) : Settings → Pages → Source : « GitHub Actions ».
+name: Site GitHub Pages
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['index.html', '404.html', 'css/**', 'js/**', 'icones/**', 'manifest.webmanifest', 'sw.js', '.github/workflows/pages.yml']
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency: { group: pages, cancel-in-progress: true }
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: { name: github-pages, url: '${{ steps.deploiement.outputs.page_url }}' }
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fichiers de l'application (sans docs, tests ni outils)
+        run: |
+          mkdir -p site
+          cp -r index.html 404.html manifest.webmanifest sw.js robots.txt css js icones site/
+          # GitHub Pages n'applique pas _headers : la politique de sécurité passe dans une balise meta.
+          CSP=$(grep -o "Content-Security-Policy: .*" _headers | head -1 | sed "s/Content-Security-Policy: //; s/ frame-ancestors 'none';//; s/; upgrade-insecure-requests//")
+          sed -i "s#<head>#<head>\n  <meta http-equiv=\"Content-Security-Policy\" content=\"${CSP}\">#" site/index.html
+          touch site/.nojekyll
+      - uses: actions/upload-pages-artifact@v3
+        with: { path: site }
+      - id: deploiement
+        uses: actions/deploy-pages@v4

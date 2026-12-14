@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['index.html', 'css/**', 'js/**', 'icones/**', 'manifest.webmanifest', 'capacitor.config.json', '.github/workflows/apk.yml']
+    paths: ['capacitor.config.json', 'icones/**', '.github/workflows/apk.yml', 'js/config.js']
 permissions:
   contents: write
 concurrency: { group: apk, cancel-in-progress: true }
@@ -31,6 +31,15 @@ jobs:
           cp icones/android-avant.png assets/icon-foreground.png
           cp icones/android-fond.png assets/icon-background.png
           npx capacitor-assets generate --android || echo "Icônes par défaut conservées"
+          # Si la version GitHub Pages répond, l'APK la charge (mises à jour automatiques) ;
+          # les fichiers embarqués servent de secours sans réseau.
+          if curl -sf -o /dev/null https://ledilan.github.io/db-meet/js/config.js; then
+            node -e "const f='capacitor.config.json',c=require('./'+f);c.server={...c.server,url:'https://ledilan.github.io/db-meet/',errorPath:'index.html'};require('fs').writeFileSync(f,JSON.stringify(c,null,2))"
+            echo "MODE=en ligne (GitHub Pages)" >> $GITHUB_ENV
+          else
+            echo "MODE=fichiers embarqués" >> $GITHUB_ENV
+          fi
+          cat capacitor.config.json
           npx cap sync android
       - name: Numéro de version
         run: |
@@ -46,6 +55,6 @@ jobs:
           cp android/app/build/outputs/apk/debug/app-debug.apk db-meet.apk
           gh release view apk >/dev/null 2>&1 || gh release create apk --title "Application Android db_meet" --notes "Télécharger db-meet.apk puis l'ouvrir sur le téléphone (autoriser l'installation depuis cette source)."
           gh release upload apk db-meet.apk --clobber
-          gh release edit apk --notes "Version ${VERSION} (construction n° ${GITHUB_RUN_NUMBER}). Télécharger db-meet.apk puis l'ouvrir sur le téléphone (autoriser l'installation depuis cette source)."
+          gh release edit apk --notes "Version ${VERSION} (construction n° ${GITHUB_RUN_NUMBER}, ${MODE}). Télécharger db-meet.apk puis l'ouvrir sur le téléphone (autoriser l'installation depuis cette source)."
       - uses: actions/upload-artifact@v4
         with: { name: db-meet-apk, path: db-meet.apk }
