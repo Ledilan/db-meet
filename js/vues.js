@@ -635,28 +635,88 @@ Object.assign(ACTIONS, {
 });
 
 /* ═══════════════════════════ CAISSES ═══════════════════════════ */
-VUES.caisses = (filtreCaisse = '') => {
+/* Regroupe les opérations par séance (réunion) ; hors réunion : par mois. */
+function seancesDe(mouvements, reunions) {
+  const reu = Object.fromEntries(reunions.map(r => [r.id, r]));
+  const g = new Map();
+  for (const m of mouvements) {
+    const r = m.reunionId && reu[m.reunionId];
+    const cle = r ? r.id : 'hors-' + (m.date || '').slice(0, 7);
+    if (!g.has(cle)) g.set(cle, { cle, reunion: r || null, date: r ? r.date : (m.date || '').slice(0, 7) + '-01', ops: [] });
+    g.get(cle).ops.push(m);
+  }
+  return [...g.values()].sort((x, y) => (y.date || '').localeCompare(x.date || ''));
+}
+const totaux = ops => ops.reduce((t, m) => {
+  if (m.sens === 'entree') t.e += m.montant; else if (m.sens === 'sortie') t.s += m.montant; else if (m.sens === 'imputation') t.d += m.montant;
+  return t;
+}, { e: 0, s: 0, d: 0 });
+const MOIS_LONGS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
+const titreSeance = g => g.reunion
+  ? h`Séance du ${dateFr(g.reunion.date)}${g.reunion.hote ? h` <span class="petit">chez ${g.reunion.hote}</span>` : ''}`
+  : h`Hors réunion <span class="petit">${MOIS_LONGS[Number((g.date || '').slice(5, 7)) - 1] || ''} ${(g.date || '').slice(0, 4)}</span>`;
+
+VUES.caisses = (filtreCaisse = '', mode = 'seances') => {
   const c = ctx();
+  if (filtreCaisse === 'tout') filtreCaisse = '';
   const soldes = soldesCaisses(c.caisses, c.mouvements);
-  const journal = c.mouvements.filter(m => !filtreCaisse || m.caisse === filtreCaisse)
-    .sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.sens === 'sortie') - (a.sens === 'sortie')).slice(0, 400);
+  const ops = c.mouvements.filter(m => !filtreCaisse || m.caisse === filtreCaisse);
+  const seances = seancesDe(ops, c.reunions);
   const arr = arrieres('secours', c);
+  const lien = (caisse, md) => `#/caisses/${caisse || 'tout'}/${md}`;
+  const caissesVues = c.caisses.filter(k => !filtreCaisse || k.id === filtreCaisse);
+
+  // Vue « par séance » : une ligne repliable par séance, avec le total de chaque caisse.
+  const parSeance = () => seances.map((g, i) => {
+    const t = totaux(g.ops);
+    const lignes = caissesVues.map(k => ({ k, t: totaux(g.ops.filter(m => m.caisse === k.id)) })).filter(x => x.t.e || x.t.s || x.t.d);
+    return h`<details class="groupe" ${i === 0 ? brut('open') : ''}><summary>
+      <span class="groupe-titre">${titreSeance(g)}</span>
+      <span class="groupe-montants"><span class="pos">+${fmtc(t.e)}</span>${t.s ? h`<span class="neg">−${fmtc(t.s)}</span>` : ''}</span></summary>
+      <table><thead><tr><th>Caisse</th><th class="num">Entrées</th><th class="num">Sorties</th><th class="num">Parts dues</th></tr></thead><tbody>
+      ${lignes.map(x => h`<tr><td>${x.k.nom}</td><td class="num">${x.t.e ? fmtc(x.t.e) : ''}</td><td class="num">${x.t.s ? fmtc(x.t.s) : ''}</td><td class="num petit">${x.t.d ? fmtc(x.t.d) : ''}</td></tr>`)}
+      </tbody></table>
+      ${g.reunion ? h`<p class="petit groupe-lien"><a href="#/reunion/${g.reunion.id}">Voir le détail par membre →</a></p>` : detailOps(g.ops)}
+    </details>`;
+  });
+
+  // Vue « par caisse » : une ligne repliable par caisse, avec son évolution séance par séance.
+  const parCaisse = () => caissesVues.map(k => {
+    const sk = soldes.find(x => x.id === k.id) || {};
+    const lignes = seancesDe(c.mouvements.filter(m => m.caisse === k.id), c.reunions).reverse();
+    let cumul = 0;
+    const rangs = lignes.map(g => { const t = totaux(g.ops); cumul += t.e - t.s; return { g, t, cumul }; }).reverse();
+    if (!rangs.length) return '';
+    return h`<details class="groupe" ${filtreCaisse ? brut('open') : ''}><summary>
+      <span class="groupe-titre">${k.nom}</span>
+      <span class="groupe-montants"><b class="${sk.solde < 0 ? 'neg' : ''}">${sk.depenseDuJour ? fmtc(sk.entrees) + ' collectés' : fmtc(sk.solde)}</b></span></summary>
+      <table><thead><tr><th>Séance</th><th class="num">Entrées</th><th class="num">Sorties</th><th class="num">Solde</th></tr></thead><tbody>
+      ${rangs.map(x => h`<tr ${x.g.reunion ? brut(`class="cliquable" data-lien="#/reunion/${x.g.reunion.id}"`) : ''}><td>${titreSeance(x.g)}</td><td class="num">${x.t.e ? fmtc(x.t.e) : ''}</td><td class="num">${x.t.s ? fmtc(x.t.s) : ''}</td><td class="num"><b>${sk.depenseDuJour ? '' : fmtc(x.cumul)}</b></td></tr>`)}
+      </tbody></table></details>`;
+  });
+
   return h`<div class="entete"><h1>Caisses</h1><div class="actions">
     ${peutEcrire('finances') ? h`<button class="btn" data-action="mouvement-libre">+ Opération hors réunion</button>` : ''}
     <button class="btn sec" data-action="csv-mouvements">Exporter tout (CSV)</button></div></div>
-  <div class="tuiles">${soldes.map(s => h`<a class="tuile" href="#/caisses/${s.id}" style="color:inherit;text-decoration:none;${filtreCaisse === s.id ? 'outline:2px solid var(--indigo)' : ''}">
+  <div class="tuiles">${soldes.map(s => h`<a class="tuile" href="${lien(filtreCaisse === s.id ? '' : s.id, mode)}" style="color:inherit;text-decoration:none;${filtreCaisse === s.id ? 'outline:2px solid var(--indigo)' : ''}">
     <small>${s.nom}</small><b class="${s.solde < 0 ? 'neg' : ''}">${s.depenseDuJour ? fmt(s.entrees) : fmt(s.solde)}</b>
     <span>${s.depenseDuJour ? 'collecté, dépensé le jour même' : `entrées ${fmtc(s.entrees)} · sorties ${fmtc(s.sorties)}`}</span></a>`)}</div>
   <div class="grille g21">
-    <div class="carte defile"><h2>Journal ${filtreCaisse ? '— ' + nomCaisse(filtreCaisse) : ''} ${filtreCaisse ? h`<a class="petit" href="#/caisses">(tout afficher)</a>` : ''}</h2>
-      ${journal.length ? h`<table><thead><tr><th>Date</th><th>Caisse</th><th>Membre</th><th>Nature</th><th class="num">Entrée</th><th class="num">Sortie</th></tr></thead><tbody>
-      ${journal.map(m => h`<tr><td>${dateFr(m.date)}</td><td>${nomCaisse(m.caisse)}</td><td>${m.membreId ? nomMembre(m.membreId) : '—'}</td><td>${NATURES[m.nature] || m.nature}${m.motif ? h`<div class="petit">${m.motif}</div>` : ''}</td>
-        <td class="num">${m.sens === 'entree' ? fmtc(m.montant) : ''}</td><td class="num">${m.sens === 'sortie' ? fmtc(m.montant) : m.sens === 'imputation' ? h`<span class="petit">dû ${fmtc(m.montant)}</span>` : ''}</td></tr>`)}</tbody></table>
-      ${journal.length === 400 ? h`<p class="petit">400 dernières opérations affichées ; l’export CSV contient tout.</p>` : ''}` : h`<p class="vide">Aucune opération.</p>`}</div>
+    <div class="carte">
+      <div class="groupe-entete"><h2>${filtreCaisse ? nomCaisse(filtreCaisse) : 'Toutes les caisses'} ${filtreCaisse ? h`<a class="petit" href="${lien('', mode)}">(tout afficher)</a>` : ''}</h2>
+        <div class="bascule">${[['seances', 'Par séance'], ['caisses', 'Par caisse']].map(([k, t]) => h`<a href="${lien(filtreCaisse, k)}" class="${mode === k ? 'on' : ''}">${t}</a>`)}</div></div>
+      ${ops.length ? (mode === 'caisses' ? parCaisse() : parSeance()) : h`<p class="vide">Aucune opération.</p>`}
+    </div>
     <div class="carte"><h2>Arriérés de secours</h2>${arr.length ? h`<table><tbody>${arr.map(x => h`<tr class="cliquable" data-lien="#/membre/${x.membre.id}"><td>${x.membre.appellation || x.membre.nom}</td><td class="num neg">${fmtc(x.solde)}</td></tr>`)}
       <tr class="total"><td>Total</td><td class="num">${fmtc(arr.reduce((s, x) => s + x.solde, 0))}</td></tr></tbody></table>` : h`<p class="vide">Aucun arriéré.</p>`}</div>
   </div>`;
 };
+
+/* Détail des opérations (opérations hors réunion, qui n'ont pas de page de séance). */
+function detailOps(ops) {
+  return h`<table class="detail"><tbody>${ops.slice().sort((a, b) => (a.date || '').localeCompare(b.date || '')).map(m => h`<tr><td>${dateFr(m.date)}</td><td>${nomCaisse(m.caisse)}</td><td>${m.membreId ? nomMembre(m.membreId) : '—'}<div class="petit">${NATURES[m.nature] || m.nature}${m.motif ? ' · ' + m.motif : ''}</div></td>
+    <td class="num">${m.sens === 'entree' ? '+' + fmtc(m.montant) : m.sens === 'sortie' ? '−' + fmtc(m.montant) : h`<span class="petit">dû ${fmtc(m.montant)}</span>`}</td></tr>`)}</tbody></table>`;
+}
 
 function csvMouvements(liste) {
   const c = ctx();

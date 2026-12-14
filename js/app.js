@@ -139,6 +139,7 @@ export function rendre() {
 
   if (!S.moteur) { racine.innerHTML = ecranConnexion().s; return; }
   if (!S.utilisateur) { racine.innerHTML = ecranConnexion().s; return; }
+  if (vue === 'maj') { history.replaceState(null, '', '#/tableau'); location.reload(); return; }
   if (vue === 'admin' && S.admin) { racine.innerHTML = ecranAdmin().s; chargerAdmin(); return; }
   if (S.codeEnAttente && S.moteur.mode === 'firebase') {
     const code = S.codeEnAttente; S.codeEnAttente = null;
@@ -202,7 +203,7 @@ export function notifications() {
   const moi = monRole()?.membreId;
   const l = [];
   if (S.majDispo && (!embarque() || enLigneDansApk())) l.push({ cle: 'maj-' + S.majDispo, ic: '⟳', texte: `Version ${S.majDispo} en cours de publication : elle s’installera à la prochaine ouverture`, lien: '#/tableau' });
-  if (S.majDispo && embarque() && !enLigneDansApk()) l.push({ cle: 'maj-' + S.majDispo, ic: '⬇', texte: `Nouvelle version ${S.majDispo} disponible : touchez pour télécharger la mise à jour`, lien: APPLICATION.apk, fort: true });
+  if (S.majDispo && embarque() && !enLigneDansApk()) l.push({ cle: 'maj-' + S.majDispo, ic: '⬇', texte: `Nouvelle version ${S.majDispo} disponible : touchez pour la charger (connexion Internet nécessaire)`, lien: '#/maj', fort: true });
   if (S.majFaite) l.push({ cle: 'majok-' + S.majFaite.a, ic: '★', texte: `Application mise à jour : version ${S.majFaite.a} (avant ${S.majFaite.de})`, lien: '#/tableau' });
   const enDirect = c.reunions.find(x => x.statut === 'en_cours');
   if (enDirect) l.push({ cle: 'direct-' + enDirect.id, ic: '●', texte: `Réunion en cours chez ${enDirect.hote || 'l’hôte'}`, lien: '#/reunion/' + enDirect.id, fort: true });

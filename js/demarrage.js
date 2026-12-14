@@ -4,15 +4,22 @@
    en ligne ne répond pas à temps, on démarre la copie embarquée. Partout ailleurs, on démarre directement. */
 import { APPLICATION } from './config.js';
 
+const MODULES = ['app', 'config', 'vues', 'calculs', 'ui', 'donnees', 'demo', 'statistiques', 'calculs-stats', 'discussion'];
 const natif = !!window.Capacitor?.isNativePlatform?.() && location.hostname === 'localhost';
 
 async function lancer() {
   if (natif && APPLICATION.pages && navigator.onLine !== false) {
     const base = APPLICATION.pages.replace(/\/?$/, '/');
+    // Tous les modules sont demandés en parallèle (au lieu d'une cascade d'imports) : démarrage bien plus rapide en 4G.
+    for (const m of MODULES) {
+      const l = document.createElement('link');
+      l.rel = 'modulepreload'; l.href = `${base}js/${m}.js`;
+      document.head.appendChild(l);
+    }
     try {
       await Promise.race([
         import(`${base}js/app.js`), // sans paramètre : les autres modules importent « ./app.js » et doivent partager la même instance
-        new Promise((_, ko) => setTimeout(() => ko(new Error('délai dépassé')), 10000)),
+        new Promise((_, ko) => setTimeout(() => ko(new Error('délai dépassé')), 20000)),
       ]);
       const css = document.querySelector('link[rel=stylesheet]');
       if (css) css.href = `${base}css/app.css?t=${Date.now()}`;

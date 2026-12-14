@@ -177,7 +177,7 @@ tr.cliquable:hover td{background:#F2F4FD}
 td.saisie{padding:3px 4px}
 td.saisie input{width:92px;text-align:right;padding:6px 8px;font-variant-numeric:tabular-nums}
 td.saisie input.rempli{background:#F0F3FF;border-color:#B9C1EC}
-.groupe td{background:#FAFBFF;font-size:12px;font-weight:700;color:var(--gris);text-transform:uppercase;letter-spacing:.4px}
+tr.groupe td{background:#FAFBFF;font-size:12px;font-weight:700;color:var(--gris);text-transform:uppercase;letter-spacing:.4px}
 
 /* étiquettes */
 .etiq{display:inline-block;font-size:12px;font-weight:700;padding:2px 9px;border-radius:20px;background:var(--pale);color:var(--encre);white-space:nowrap}
@@ -353,6 +353,25 @@ dialog .boutons{display:flex;justify-content:flex-end;gap:8px;margin-top:10px}
 .remarques-page{color:var(--warn);font-weight:600}
 .petit-btn{padding:6px 12px;font-size:13.5px}
 @media (max-width:720px){.bulle{max-width:88%}.chat-panneau{right:0;left:0;bottom:0;width:auto;height:calc(100% - 56px);border-radius:16px 16px 0 0}.chat-bouton{right:14px;bottom:14px}}
+
+/* ── Caisses regroupées ── */
+.groupe-entete{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;margin-bottom:8px}
+.groupe-entete h2{margin:0}
+.bascule{display:inline-flex;background:var(--pale);border-radius:18px;padding:3px}
+.bascule a{padding:5px 12px;border-radius:15px;font-size:13.5px;color:var(--gris);font-weight:600}
+.bascule a.on{background:var(--blanc);color:var(--indigo);box-shadow:var(--sh)}
+.bascule a:hover{text-decoration:none}
+details.groupe{border:1px solid var(--ligne);border-radius:10px;margin-bottom:8px;overflow:hidden}
+details.groupe>summary{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:10px 12px;cursor:pointer;list-style:none;background:var(--fond)}
+details.groupe>summary::-webkit-details-marker{display:none}
+details.groupe>summary::before{content:'›';font-weight:700;color:var(--gris);transition:transform .15s;margin-right:2px}
+details.groupe[open]>summary::before{transform:rotate(90deg)}
+details.groupe[open]>summary{border-bottom:1px solid var(--ligne)}
+.groupe-titre{flex:1;font-weight:600}
+.groupe-montants{display:flex;gap:10px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.groupe-montants .pos{color:var(--ok)}
+details.groupe table{margin:0}
+.groupe-lien{padding:6px 12px 10px;text-align:right}
 
 @media print{
   #haut,#pied-page,.entete .actions,.onglets,.pas-imprime,#toast,.bandeau{display:none!important}
