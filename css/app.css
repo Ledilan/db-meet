@@ -329,6 +329,11 @@ dialog .boutons{display:flex;justify-content:flex-end;gap:8px;margin-top:10px}
 .chat-filtres button{padding:4px 10px;border-radius:14px;font-size:13px;color:var(--gris);white-space:nowrap}
 .chat-filtres button.on{background:var(--pale);color:var(--indigo);font-weight:600}
 .chat-aide{padding:10px 14px;border-top:1px solid var(--ligne)}
+.chat-panneau .saisie-message,.chat-panneau .chat-aide{padding-bottom:calc(10px + env(safe-area-inset-bottom))}
+.bord-a-bord .chat-panneau .saisie-message,.bord-a-bord .chat-panneau .chat-aide{padding-bottom:56px}
+.bord-a-bord #pied-page{padding-bottom:56px}
+.bord-a-bord .chat-bouton{bottom:62px}
+.bord-a-bord #nav{padding-bottom:56px}
 .chat-panneau .fil{flex:1}
 .fil{overflow-y:auto;padding:14px;display:flex;flex-direction:column;gap:10px;background:var(--fond)}
 .bulle{max-width:min(78%,560px);background:var(--blanc);border:1px solid var(--ligne);border-radius:14px 14px 14px 4px;padding:8px 12px;align-self:flex-start;box-shadow:var(--sh)}
@@ -352,7 +357,7 @@ dialog .boutons{display:flex;justify-content:flex-end;gap:8px;margin-top:10px}
 .barre-remarques{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;margin-top:22px;padding:10px 14px;border:1px dashed var(--ligne);border-radius:var(--r);background:var(--blanc)}
 .remarques-page{color:var(--warn);font-weight:600}
 .petit-btn{padding:6px 12px;font-size:13.5px}
-@media (max-width:720px){.bulle{max-width:88%}.chat-panneau{right:0;left:0;bottom:0;width:auto;height:calc(100% - 56px);border-radius:16px 16px 0 0}.chat-bouton{right:14px;bottom:14px}}
+@media (max-width:720px){.bulle{max-width:88%}.chat-panneau{right:0;left:0;bottom:0;width:auto;height:calc(100% - 56px);border-radius:16px 16px 0 0}.chat-bouton{right:14px;bottom:calc(14px + env(safe-area-inset-bottom))}}
 
 /* ── Caisses regroupées ── */
 .groupe-entete{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;margin-bottom:8px}

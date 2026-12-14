@@ -7,6 +7,9 @@ import { APPLICATION } from './config.js';
 const MODULES = ['app', 'config', 'vues', 'calculs', 'ui', 'donnees', 'demo', 'statistiques', 'calculs-stats', 'discussion'];
 const natif = !!window.Capacitor?.isNativePlatform?.() && location.hostname === 'localhost';
 
+// Les APK ≥ 1.8.3 réservent elles-mêmes la place des barres du téléphone (adjustMarginsForEdgeToEdge).
+window.__dbmeetMarges = true;
+
 async function lancer() {
   if (natif && APPLICATION.pages && navigator.onLine !== false) {
     const base = APPLICATION.pages.replace(/\/?$/, '/');

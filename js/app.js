@@ -621,6 +621,8 @@ document.addEventListener('click', e => {
    - Version web (navigateur, ou APK qui charge la version GitHub Pages) : les fichiers sont pris sur le réseau à chaque
      ouverture ; si une nouvelle version paraît pendant l'utilisation, l'application se recharge d'elle-même.
    - APK avec fichiers embarqués (sans réseau vers GitHub Pages) : une notification propose de télécharger la nouvelle APK. */
+/* Anciennes APK (< 1.8.3) : l'appli passe sous la barre de navigation d'Android ; on réserve la place à la main. */
+if (window.Capacitor?.isNativePlatform?.() && !window.__dbmeetMarges) document.documentElement.classList.add('bord-a-bord');
 const embarque = () => !!window.Capacitor?.isNativePlatform?.() && location.hostname === 'localhost';
 // Version en ligne chargée dans l'APK : les mises à jour arrivent seules, pas besoin de télécharger une APK.
 const enLigneDansApk = () => embarque() && window.__dbmeetSource === 'en ligne';
