@@ -157,14 +157,15 @@ def convertir(d, comp):
                motif=r["motif"] + (" (part non attribuée à un membre)" if attribue else ""))
 
     # Soldes de secours : on aligne le compte de chaque membre sur le solde noté dans le cahier
-    # (noté avant le versement du jour). L'écart devient une « part imputée ».
-    def solde_avant(mid, rid):
+    # (en principe noté avant le versement du jour ; s'il correspond déjà au solde après le
+    # versement, rien n'est ajusté). L'écart devient une « part imputée ».
+    def solde_avant(mid, rid, apres=False):
         dt = date_de[rid]
         s = 0
         for m in mouvements:
             if m.get("membreId") != mid or m["caisse"] != "secours":
                 continue
-            avant = m["date"] < dt or (m["date"] == dt and m["sens"] == "imputation")
+            avant = m["date"] < dt or (m["date"] == dt and (apres or m["sens"] == "imputation"))
             if not avant:
                 continue
             s += m["montant"] if m["sens"] == "entree" else -m["montant"] if m["sens"] == "imputation" else 0
@@ -173,7 +174,7 @@ def convertir(d, comp):
     premiere = reunions_src[0][0]
     for rid, mid, note in sorted(d["SOLDES"], key=lambda x: date_de[x[0]]):
         ecart = solde_avant(mid, rid) - note
-        if ecart:
+        if ecart and solde_avant(mid, rid, apres=True) != note:
             mv(id=f"aj_{rid}_{mid}", reunionId=rid, date=date_de[rid], membreId=mid, caisse="secours", montant=ecart,
                sens="imputation", nature="report" if rid == premiere else "ajustement",
                motif=("Solde de secours reporté du cahier" if rid == premiere
