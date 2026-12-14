@@ -6,6 +6,7 @@ import { ROLES, peut, CAISSES_PAR_DEFAUT, PARAMETRES_PAR_DEFAUT, format, situati
 import { h, brut, esc, toast } from './ui.js';
 import { VUES, ACTIONS, COULEUR, LOGO } from './vues.js';
 import './statistiques.js';
+import { notificationsDiscussion, barreRemarques, nonLus } from './discussion.js';
 
 /* ───────────── état global ───────────── */
 export const S = {
@@ -34,6 +35,7 @@ export function ctx() {
     emprunts: (d.emprunts || []).slice().sort((x, y) => (y.date || '').localeCompare(x.date || '')),
     resolutions: d.resolutions || [],
     paiements: d.paiements || [],
+    messages: (d.messages || []).slice().sort((x, y) => String(x.creeLe || '').localeCompare(String(y.creeLe || ''))),
     roles: d.roles || [],
     invitations: d.invitations || [],
   };
@@ -166,6 +168,7 @@ const MENU = [
   ['prets', '⇄', 'Prêts'],
   ['resolutions', '✓', 'Résolutions'],
   ['paiements', '▣', 'Paiements'],
+  ['discussion', '✎', 'Discussion'],
   ['rapports', '▤', 'Rapports'],
   ['statistiques', '▥', 'Statistiques'],
   ['cassation', '⟲', 'Cassation'],
@@ -225,6 +228,7 @@ export function notifications() {
     const n = c.invitations.filter(i => !i.utilisePar).length;
     if (n) l.push({ cle: 'inv-' + n, ic: '✉', texte: `${n} invitation(s) pas encore utilisée(s)`, lien: '#/membres' });
   }
+  l.push(...notificationsDiscussion());
   for (const r of c.resolutions.filter(r => r.statut === 'en_suivi').slice(0, 3)) l.push({ cle: 'res-' + r.id, ic: '✓', texte: 'À suivre : ' + r.texte, lien: '#/resolutions' });
   return l;
 }
@@ -281,7 +285,7 @@ function gabarit(vue, contenu) {
       </div>
     </div>
     <div id="voile" data-action="menu-lateral"></div>
-    <nav id="nav"><div class="tiroir-tete">${id.logo ? h`<img src="${id.logo}" alt="Logo" class="logo-asso">` : h`<img src="icones/icone.svg" alt="">`}<span><b>${id.titre}</b><small>${nom} · ${ROLES[role()] || role()}</small></span></div>${menuVisible().map(([mid, ic, t]) => h`<a href="#/${mid}" class="${actif === mid ? 'on' : ''}"><span class="ic">${ic}</span><span class="t">${t}</span>${mid === 'paiements' && aValider && droit('paiements') ? h`<span class="pastille">${aValider}</span>` : ''}${mid === 'reunions' && enDirect ? h`<span class="pastille">●</span>` : ''}</a>`)}</nav>
+    <nav id="nav"><div class="tiroir-tete">${id.logo ? h`<img src="${id.logo}" alt="Logo" class="logo-asso">` : h`<img src="icones/icone.svg" alt="">`}<span><b>${id.titre}</b><small>${nom} · ${ROLES[role()] || role()}</small></span></div>${menuVisible().map(([mid, ic, t]) => h`<a href="#/${mid}" class="${actif === mid ? 'on' : ''}"><span class="ic">${ic}</span><span class="t">${t}</span>${mid === 'paiements' && aValider && droit('paiements') ? h`<span class="pastille">${aValider}</span>` : ''}${mid === 'discussion' && nonLus() ? h`<span class="pastille">${nonLus()}</span>` : ''}${mid === 'reunions' && enDirect ? h`<span class="pastille">●</span>` : ''}</a>`)}</nav>
   </header>
   <main>
     ${demo ? h`<div class="bandeau info pas-imprime">Mode démonstration : données fictives enregistrées seulement dans ce navigateur. <button class="lien" data-action="reinit-demo">Réinitialiser</button></div>` : ''}
@@ -289,6 +293,7 @@ function gabarit(vue, contenu) {
     ${enDirect && vue !== 'reunion' ? h`<div class="bandeau direct pas-imprime"><span class="point-direct"></span>Réunion en cours (${enDirect.hote || 'hôte non précisé'}). <a href="#/reunion/${enDirect.id}">Rejoindre</a>${enDirect.visio ? h` · <a href="${lienSur(enDirect.visio)}" target="_blank" rel="noopener">Visioconférence</a>` : ''}</div>` : ''}
     <div class="imprime-seul entete-impression">${id.logo ? h`<img src="${id.logo}" alt="">` : ''}<div><b>${c.asso.charte?.nomComplet || c.asso.nom}</b>${c.asso.charte?.devise ? h`<div class="petit">${c.asso.charte.devise}</div>` : ''}</div></div>
     ${contenu}
+    ${barreRemarques(vue)}
   </main>
   <footer id="pied-page"><span>© ${new Date().getFullYear()} ${c.asso.charte?.nomComplet || c.asso.nom}${c.asso.charte?.devise ? ' · ' + c.asso.charte.devise : ''}</span>
     <span>db_meet ${APPLICATION.version} · <a href="https://dbinformatique.cm" target="_blank" rel="noopener">D&amp;B Informatique</a></span></footer>

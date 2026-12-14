@@ -316,6 +316,32 @@ dialog .boutons{display:flex;justify-content:flex-end;gap:8px;margin-top:10px}
 }
 
 /* impression : uniquement le contenu */
+/* ── Discussion et remarques ── */
+.discussion{padding:0;overflow:hidden}
+.fil{max-height:62vh;overflow-y:auto;padding:14px;display:flex;flex-direction:column;gap:10px;background:var(--fond)}
+.bulle{max-width:min(78%,560px);background:var(--blanc);border:1px solid var(--ligne);border-radius:14px 14px 14px 4px;padding:8px 12px;align-self:flex-start;box-shadow:var(--sh)}
+.bulle.de-moi{align-self:flex-end;background:var(--pale);border-radius:14px 14px 4px 14px}
+.bulle.rq{border-left:4px solid var(--warn)}
+.bulle.rq.corrigee{border-left-color:var(--ok)}
+.bulle.rq.rejetee{border-left-color:var(--gris)}
+.bulle-tete{display:flex;justify-content:space-between;gap:12px;font-size:12.5px;color:var(--gris)}
+.bulle-tete b{color:var(--encre)}
+.bulle-cible{font-size:13px;margin:2px 0 4px}
+.bulle-texte{white-space:pre-wrap;overflow-wrap:anywhere}
+.bulle-reponse{margin-top:6px;padding:6px 10px;border-radius:8px;background:var(--okbg);font-size:13.5px}
+.bulle.rejetee .bulle-reponse{background:var(--pale)}
+.bulle-actions{display:flex;gap:12px;justify-content:flex-end;font-size:13px}
+.bulle-actions:empty{display:none}
+.statut-rq{display:inline-block;font-size:11.5px;font-weight:600;padding:1px 8px;border-radius:10px;background:var(--warnbg);color:var(--warn)}
+.statut-rq.corrigee{background:var(--okbg);color:var(--ok)}
+.statut-rq.rejetee{background:var(--pale);color:var(--gris)}
+.saisie-message{display:flex;gap:8px;padding:10px;border-top:1px solid var(--ligne);background:var(--blanc);align-items:flex-end}
+.saisie-message textarea{flex:1;resize:vertical;min-height:44px;border:1px solid var(--ligne);border-radius:10px;padding:9px 12px}
+.barre-remarques{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;margin-top:22px;padding:10px 14px;border:1px dashed var(--ligne);border-radius:var(--r);background:var(--blanc)}
+.remarques-page{color:var(--warn);font-weight:600}
+.petit-btn{padding:6px 12px;font-size:13.5px}
+@media (max-width:720px){.bulle{max-width:88%}.fil{max-height:58vh}}
+
 @media print{
   #haut,#pied-page,.entete .actions,.onglets,.pas-imprime,#toast,.bandeau{display:none!important}
   main{margin:0;padding:0;max-width:none}

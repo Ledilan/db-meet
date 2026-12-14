@@ -150,6 +150,23 @@ service cloud.firestore {
         allow create, update, delete: if ecrit(aid, ['president', 'secretaire']);
       }
 
+      /* ── discussion et remarques sur les informations ──
+         Tout membre écrit en son nom ; le bureau traite les remarques ; l'auteur ou le président supprime. */
+      match /messages/{id} {
+        allow read: if lecture(aid);
+        allow create: if estMembre(aid) && active(aid)
+          && request.resource.data.auteur == moi()
+          && request.resource.data.type in ['message', 'remarque']
+          && request.resource.data.texte is string
+          && request.resource.data.texte.size() > 0 && request.resource.data.texte.size() <= 2000
+          && (request.resource.data.type == 'message' || request.resource.data.statut == 'ouverte');
+        allow update: if ecrit(aid, ['president', 'secretaire', 'tresorier'])
+          && resource.data.type == 'remarque'
+          && request.resource.data.statut in ['ouverte', 'corrigee', 'rejetee']
+          && modifie().hasOnly(['statut', 'reponse', 'traitePar', 'traiteParNom', 'traiteLe', 'majPar', 'majLe']);
+        allow delete: if (connecte() && resource.data.auteur == moi()) || ecrit(aid, ['president']);
+      }
+
       match /paiements/{id} {
         allow read: if lecture(aid);
         // Un membre déclare SES paiements ; le trésorier les valide ou les rejette.

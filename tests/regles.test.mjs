@@ -139,3 +139,22 @@ test('photo de membre : taille limitée', async () => {
   await assertFails(setDoc(m, { nom: 'X', photo: 'x'.repeat(250001) }));
   await assertFails(setDoc(doc(db('mem'), 'associations', A, 'membres', 'm9'), { nom: 'Y' }));
 });
+
+test('discussion : chacun écrit en son nom, le bureau traite les remarques', async () => {
+  const msg = id => doc(db('mem'), 'associations', A, 'messages', id);
+  await assertSucceeds(setDoc(msg('x1'), { type: 'message', texte: 'Bonjour', auteur: 'mem' }));
+  await assertSucceeds(setDoc(msg('x2'), { type: 'remarque', statut: 'ouverte', texte: 'Solde faux', auteur: 'mem', cible: { lien: '#/membre/m4' } }));
+  await assertFails(setDoc(msg('x3'), { type: 'message', texte: 'Usurpation', auteur: 'pres' }));
+  await assertFails(setDoc(msg('x4'), { type: 'remarque', statut: 'corrigee', texte: 'Déjà traitée', auteur: 'mem' }));
+  await assertFails(setDoc(doc(db('autre'), 'associations', A, 'messages', 'x5'), { type: 'message', texte: 'Intrus', auteur: 'autre' }));
+  await assertSucceeds(getDoc(doc(db('com'), 'associations', A, 'messages', 'x1')));
+  // le membre ne peut pas clore sa propre remarque, le trésorier si
+  await assertFails(updateDoc(msg('x2'), { statut: 'corrigee' }));
+  await assertFails(updateDoc(doc(db('tres'), 'associations', A, 'messages', 'x2'), { texte: 'modifié' }));
+  await assertSucceeds(updateDoc(doc(db('tres'), 'associations', A, 'messages', 'x2'), { statut: 'corrigee', reponse: 'Corrigé', traitePar: 'tres' }));
+  await assertFails(updateDoc(doc(db('com'), 'associations', A, 'messages', 'x1'), { statut: 'corrigee' }));
+  // suppression : l'auteur ou le président, pas un autre membre
+  await assertFails(deleteDoc(doc(db('sec'), 'associations', A, 'messages', 'x1')));
+  await assertSucceeds(deleteDoc(msg('x1')));
+  await assertSucceeds(deleteDoc(doc(db('pres'), 'associations', A, 'messages', 'x2')));
+});

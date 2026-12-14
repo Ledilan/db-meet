@@ -32,7 +32,7 @@ function alea(graine) {
 export function donneesDemo() {
   const r = alea(7);
   const aid = 'demo';
-  const membres = {}, reunions = {}, mouvements = {}, emprunts = {}, resolutions = {}, paiements = {};
+  const membres = {}, reunions = {}, mouvements = {}, emprunts = {}, resolutions = {}, paiements = {}, messages = {};
   MEMBRES.forEach(([id, nom, appellation, categorie, foyer]) =>
     (membres[id] = { id, nom, appellation, categorie, foyer, statut: 'actif', telephone: '' }));
 
@@ -103,11 +103,14 @@ export function donneesDemo() {
 
   paiements.y1 = { id: 'y1', membreId: 'm09', montant: 5000, caisse: 'secours', operateur: 'mtn_momo', telephone: '6XXXXXXXX', reference: 'DEMO-0001', statut: 'declare', creeLe: '2026-06-20T10:00:00Z' };
 
+  messages.d1 = { id: 'd1', type: 'message', texte: 'Bonsoir la famille, la prochaine réunion se tiendra chez Alain. Merci de confirmer votre présence.', auteur: 'demo-secretaire', auteurNom: 'Secrétaire (démo)', creeLe: '2026-06-18T19:02:00Z' };
+  messages.d2 = { id: 'd2', type: 'remarque', texte: 'Mon versement de secours du 20 juin n’apparaît pas sur ma fiche.', auteur: 'demo-membre', auteurNom: 'Membre (démo)', membreId: 'm09', creeLe: '2026-06-21T08:15:00Z', statut: 'ouverte', cible: { lien: '#/membre/m09', libelle: 'Fiche membre' } };
+
   return {
     profil: 'president',
     profilsMembres: { president: 'm03', secretaire: 'm04', tresorier: 'm05', commissaire: 'm08', membre: 'm09' },
     asso: { id: aid, nom: 'Famille Exemple (démonstration)', statut: 'active', parametres: { ...PARAMETRES_PAR_DEFAUT, cassation: { ...PARAMETRES_PAR_DEFAUT.cassation, active: true } }, caisses: CAISSES_PAR_DEFAUT },
-    membres, reunions, mouvements, emprunts, resolutions, paiements,
+    membres, reunions, mouvements, emprunts, resolutions, paiements, messages,
     roles: { 'demo-president': { id: 'demo-president', role: 'president', nom: 'Profil président', membreId: 'm03' } },
     invitations: {},
   };

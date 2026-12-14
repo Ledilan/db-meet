@@ -8,6 +8,7 @@
      associations/{aid}                    nom, parametres, caisses, statut, creePar
        roles/{uid}                         role, membreId, nom, email
        membres|reunions|mouvements|emprunts|resolutions|paiements/{id}
+       messages/{id}                       discussion et remarques sur les informations
        invitations/{secret}                nomAsso, role, membreId, utilisePar (code partagé : « aid.secret »)
      utilisateurs/{uid}                    associations: { aid: { nom } } (index personnel)
      plateforme/admins/liste/{uid}         administrateurs de la plateforme
@@ -16,7 +17,7 @@
 import { CAISSES_PAR_DEFAUT, PARAMETRES_PAR_DEFAUT } from './calculs.js';
 import { donneesDemo } from './demo.js';
 
-export const COLLECTIONS = ['membres', 'reunions', 'mouvements', 'emprunts', 'resolutions', 'paiements', 'roles'];
+export const COLLECTIONS = ['membres', 'reunions', 'mouvements', 'emprunts', 'resolutions', 'paiements', 'roles', 'messages'];
 
 export function nouvelId(prefixe = '') {
   const a = new Uint8Array(10);
@@ -228,7 +229,7 @@ export class MoteurFirebase {
     for (const c of COLLECTIONS) {
       desab.push(F.onSnapshot(F.collection(this.db, 'associations', aid, c), s => {
         etat[c] = s.docs.map(d => ({ ...d.data(), id: d.id })); pret.add(c); emettre();
-      }, e => { if (c === 'roles') { pret.add(c); emettre(); } else erreur(e); }));
+      }, e => { if (c === 'roles' || c === 'messages') { /* messages : règles peut-être pas encore publiées */ pret.add(c); emettre(); } else erreur(e); }));
     }
     /* Les invitations ne sont lisibles que par le bureau : une erreur ici est normale pour un membre. */
     desab.push(F.onSnapshot(F.collection(this.db, 'associations', aid, 'invitations'), s => {
