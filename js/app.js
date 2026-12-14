@@ -175,7 +175,11 @@ const menuVisible = () => MENU;
 const initiales = t => String(t || '?').replace(/@.*/, '').split(/[\s._-]+/).filter(Boolean).slice(0, 2).map(x => x[0].toUpperCase()).join('') || '?';
 export const nomCompte = () => {
   const r = monRole();
-  return (r?.membreId && nomMembre(r.membreId) !== '?' ? nomMembre(r.membreId) : '') || r?.nom || S.utilisateur.nom || S.utilisateur.email;
+  const brut = (r?.membreId && nomMembre(r.membreId) !== '?' ? nomMembre(r.membreId) : '')
+    || [r?.nom, S.utilisateur.nom].find(x => x && !String(x).includes('@')) || '';
+  if (brut) return brut;
+  const local = String(S.utilisateur.email || 'Membre').split('@')[0].replace(/[._-]+/g, ' ').trim();
+  return local.charAt(0).toUpperCase() + local.slice(1);
 };
 export function identiteAsso() {
   const c = ctx();
@@ -222,6 +226,9 @@ export function notifications() {
 const CLE_VUES = 'dbmeet-notifs-vues';
 const notifsVues = () => { try { return new Set(JSON.parse(localStorage.getItem(CLE_VUES) || '[]')); } catch { return new Set(); } };
 
+const TITRES = { reunion: 'Réunion', membre: 'Fiche membre', menu: 'Menu', admin: 'Plateforme', profil: 'Mon profil' };
+const titrePage = vue => TITRES[vue] || (MENU.find(([id]) => id === vue) || [])[2] || 'db_meet';
+
 function gabarit(vue, contenu) {
   const c = ctx();
   const enDirect = c.reunions.find(x => x.statut === 'en_cours');
@@ -236,6 +243,8 @@ function gabarit(vue, contenu) {
   return h`<div id="app" style="${id.style}">
   <header id="haut">
     <div class="haut-ligne">
+      <button class="icone-haut burger" data-action="menu-lateral" aria-label="Ouvrir le menu" aria-controls="nav">☰</button>
+      <span class="titre-page">${titrePage(vue)}</span>
       <a class="marque-haut" href="#/tableau" title="${c.asso.nom}">${id.logo ? h`<img src="${id.logo}" alt="Logo" class="logo-asso">` : h`<img src="icones/icone.svg" alt="">`}
         <span><b>${id.titre}</b><small>${id.sous}</small></span></a>
       <div class="recherche" role="search">
@@ -266,7 +275,8 @@ function gabarit(vue, contenu) {
         </div>
       </div>
     </div>
-    <nav id="nav">${menuVisible().map(([mid, ic, t]) => h`<a href="#/${mid}" class="${actif === mid ? 'on' : ''}"><span class="ic">${ic}</span><span class="t">${t}</span>${mid === 'paiements' && aValider && droit('paiements') ? h`<span class="pastille">${aValider}</span>` : ''}${mid === 'reunions' && enDirect ? h`<span class="pastille">●</span>` : ''}</a>`)}</nav>
+    <div id="voile" data-action="menu-lateral"></div>
+    <nav id="nav"><div class="tiroir-tete">${id.logo ? h`<img src="${id.logo}" alt="Logo" class="logo-asso">` : h`<img src="icones/icone.svg" alt="">`}<span><b>${id.titre}</b><small>${nom} · ${ROLES[role()] || role()}</small></span></div>${menuVisible().map(([mid, ic, t]) => h`<a href="#/${mid}" class="${actif === mid ? 'on' : ''}"><span class="ic">${ic}</span><span class="t">${t}</span>${mid === 'paiements' && aValider && droit('paiements') ? h`<span class="pastille">${aValider}</span>` : ''}${mid === 'reunions' && enDirect ? h`<span class="pastille">●</span>` : ''}</a>`)}</nav>
   </header>
   <main>
     ${demo ? h`<div class="bandeau info pas-imprime">Mode démonstration : données fictives enregistrées seulement dans ce navigateur. <button class="lien" data-action="reinit-demo">Réinitialiser</button></div>` : ''}
@@ -275,6 +285,8 @@ function gabarit(vue, contenu) {
     <div class="imprime-seul entete-impression">${id.logo ? h`<img src="${id.logo}" alt="">` : ''}<div><b>${c.asso.charte?.nomComplet || c.asso.nom}</b>${c.asso.charte?.devise ? h`<div class="petit">${c.asso.charte.devise}</div>` : ''}</div></div>
     ${contenu}
   </main>
+  <footer id="pied-page"><span>© ${new Date().getFullYear()} ${c.asso.charte?.nomComplet || c.asso.nom}${c.asso.charte?.devise ? ' · ' + c.asso.charte.devise : ''}</span>
+    <span>db_meet ${APPLICATION.version} · <a href="https://dbinformatique.cm" target="_blank" rel="noopener">D&amp;B Informatique</a></span></footer>
   </div>`;
 }
 
@@ -490,6 +502,12 @@ Object.assign(ACTIONS, {
       document.querySelector('.cloche .pastille')?.remove();
     }
   },
+  'menu-lateral'() {
+    const haut = document.getElementById('haut');
+    fermerDeroulants();
+    haut.classList.toggle('tiroir');
+    document.body.classList.toggle('sans-defilement', haut.classList.contains('tiroir'));
+  },
   'menu-compte'() { fermerDeroulants('menu-compte'); document.getElementById('menu-compte').classList.toggle('cache'); },
   'ouvrir-recherche'() {
     const haut = document.getElementById('haut');
@@ -583,7 +601,10 @@ document.addEventListener('submit', async e => {
     if (err) err.textContent = traduireErreur(x); else toast(traduireErreur(x), true);
   } finally { if (btn) btn.disabled = false; }
 });
-window.addEventListener('hashchange', rendre);
+window.addEventListener('hashchange', () => { document.body.classList.remove('sans-defilement'); rendre(); });
+document.addEventListener('click', e => {
+  if (e.target.closest('#nav a')) { document.getElementById('haut')?.classList.remove('tiroir'); document.body.classList.remove('sans-defilement'); }
+});
 
 function enregistrerServiceWorker() {
   if (window.Capacitor?.isNativePlatform?.()) return; // application Android : les fichiers sont déjà dans l'APK

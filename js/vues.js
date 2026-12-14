@@ -600,7 +600,7 @@ VUES.caisses = (filtreCaisse = '') => {
   <div class="tuiles">${soldes.map(s => h`<a class="tuile" href="#/caisses/${s.id}" style="color:inherit;text-decoration:none;${filtreCaisse === s.id ? 'outline:2px solid var(--indigo)' : ''}">
     <small>${s.nom}</small><b class="${s.solde < 0 ? 'neg' : ''}">${s.depenseDuJour ? fmt(s.entrees) : fmt(s.solde)}</b>
     <span>${s.depenseDuJour ? 'collecté, dépensé le jour même' : `entrées ${fmtc(s.entrees)} · sorties ${fmtc(s.sorties)}`}</span></a>`)}</div>
-  <div class="grille g2" style="grid-template-columns:minmax(0,2fr) minmax(0,1fr)">
+  <div class="grille g21">
     <div class="carte defile"><h2>Journal ${filtreCaisse ? '— ' + nomCaisse(filtreCaisse) : ''} ${filtreCaisse ? h`<a class="petit" href="#/caisses">(tout afficher)</a>` : ''}</h2>
       ${journal.length ? h`<table><thead><tr><th>Date</th><th>Caisse</th><th>Membre</th><th>Nature</th><th class="num">Entrée</th><th class="num">Sortie</th></tr></thead><tbody>
       ${journal.map(m => h`<tr><td>${dateFr(m.date)}</td><td>${nomCaisse(m.caisse)}</td><td>${m.membreId ? nomMembre(m.membreId) : '—'}</td><td>${NATURES[m.nature] || m.nature}${m.motif ? h`<div class="petit">${m.motif}</div>` : ''}</td>

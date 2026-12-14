@@ -69,6 +69,10 @@ h3{font-size:15px;margin-bottom:8px}
 .notif.forte .ic{color:var(--rouge)}
 #nav{display:flex;gap:2px;overflow-x:auto;scrollbar-width:none;padding:0 14px;max-width:1320px;margin:0 auto;-webkit-overflow-scrolling:touch}
 #nav::-webkit-scrollbar{display:none}
+.burger,.titre-page,.tiroir-tete,#voile{display:none}
+#pied-page{margin-top:auto;border-top:1px solid var(--ligne);background:var(--blanc);color:var(--gris);font-size:12.5px;padding:14px 20px calc(14px + env(safe-area-inset-bottom));display:flex;justify-content:space-between;gap:6px 16px;flex-wrap:wrap}
+#pied-page span{max-width:1320px}
+body.sans-defilement{overflow:hidden}
 #nav a{display:flex;align-items:center;gap:7px;padding:10px 12px 11px;color:#C6CCF2;font-size:14px;font-weight:600;white-space:nowrap;border-bottom:3px solid transparent}
 #nav a:hover{color:#fff;text-decoration:none}
 #nav a.on{color:#fff;border-bottom-color:var(--corail)}
@@ -120,6 +124,7 @@ dialog .bienvenue{padding:0}
 .grille{display:grid;gap:14px}
 .g2{grid-template-columns:repeat(2,minmax(0,1fr))}
 .g3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.g21{grid-template-columns:minmax(0,2fr) minmax(0,1fr)}
 .tuiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:12px;margin-bottom:16px}
 .tuile{background:var(--blanc);border-radius:var(--r);box-shadow:var(--sh);padding:14px 16px}
 .tuile small{display:block;font-size:12.5px;color:var(--gris);font-weight:600}
@@ -255,7 +260,7 @@ dialog .boutons{display:flex;justify-content:flex-end;gap:8px;margin-top:10px}
   .entete{align-items:flex-start}
   .entete .actions{width:100%}
   .entete .actions .btn{flex:1 1 auto}
-  .g2,.g3{grid-template-columns:1fr}
+  .g2,.g3,.g21{grid-template-columns:1fr}
   .tuiles{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
   .tuile{padding:12px}
   .tuile b{font-size:17px}
@@ -267,8 +272,25 @@ dialog .boutons{display:flex;justify-content:flex-end;gap:8px;margin-top:10px}
   input,select,textarea{font-size:16px}
   .btn{padding:11px 16px}
   .btn.petit{padding:6px 10px}
-  dialog{width:100%;max-width:none;margin:auto 0 0;border-radius:16px 16px 0 0;max-height:92vh}
-  dialog form{padding:18px 16px calc(18px + env(safe-area-inset-bottom))}
+  dialog{width:calc(100% - 24px);max-width:520px;margin:auto;border-radius:16px;max-height:88vh}
+  /* menu latéral escamotable */
+  .burger{display:flex;font-size:22px}
+  .titre-page{display:block;flex:1 1 auto;min-width:0;font-size:17px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .marque-haut{display:none}
+  #nav{position:fixed;top:0;bottom:0;left:0;width:min(82vw,300px);max-width:none;margin:0;padding:0 0 calc(12px + env(safe-area-inset-bottom));
+    flex-direction:column;gap:0;overflow-y:auto;background:var(--encre);z-index:60;transform:translateX(-105%);transition:transform .22s ease;box-shadow:4px 0 24px rgba(0,0,0,.25)}
+  #haut.tiroir #nav{transform:none}
+  #nav a{padding:13px 18px;font-size:15px;border-bottom:none;border-left:4px solid transparent}
+  #nav a.on{border-left-color:var(--corail);background:rgba(255,255,255,.08)}
+  #nav a .ic{width:22px;text-align:center}
+  #nav a .pastille{margin-left:auto}
+  .tiroir-tete{display:flex;align-items:center;gap:10px;padding:calc(16px + env(safe-area-inset-top)) 16px 14px;border-bottom:1px solid rgba(255,255,255,.12);margin-bottom:6px}
+  .tiroir-tete img{width:40px;height:40px;border-radius:10px;flex:0 0 40px}
+  .tiroir-tete b{display:block;font-size:16px;color:#fff}
+  .tiroir-tete small{display:block;font-size:12px;color:#C6CCF2}
+  #haut.tiroir #voile{display:block;position:fixed;inset:0;background:rgba(15,17,45,.5);z-index:55}
+  #pied-page{flex-direction:column;align-items:center;text-align:center;padding:12px 12px calc(12px + env(safe-area-inset-bottom))}
+  dialog form{padding:18px 16px}
   dialog .boutons .btn{flex:1}
   .bandeau{font-size:13.5px}
   .presences{grid-template-columns:1fr}
@@ -282,7 +304,7 @@ dialog .boutons{display:flex;justify-content:flex-end;gap:8px;margin-top:10px}
 
 /* impression : uniquement le contenu */
 @media print{
-  #haut,.entete .actions,.onglets,.pas-imprime,#toast,.bandeau{display:none!important}
+  #haut,#pied-page,.entete .actions,.onglets,.pas-imprime,#toast,.bandeau{display:none!important}
   main{margin:0;padding:0;max-width:none}
   body{background:#fff;font-size:12px}
   .carte,.tuile{box-shadow:none;border:1px solid #ccc;break-inside:avoid}
