@@ -3,7 +3,7 @@
    • Remarque : signalement attaché à une page (fiche membre, réunion, prêt, rapport…). Le bureau
      (président, secrétaire, trésorier) la traite : « corrigée » ou « pas d'erreur », avec une réponse.
    Collection Firestore : associations/{aid}/messages/{id} (voir firestore.rules). */
-import { S, ctx, role, monRole, nomMembre } from './app.js';
+import { S, ctx, role, monRole, nomMembre, rendre } from './app.js';
 import { VUES, ACTIONS } from './vues.js';
 import { ROLES } from './calculs.js';
 import { h, brut, toast, formulaire, confirmer } from './ui.js';
@@ -31,7 +31,7 @@ function marquerLu() {
 }
 const recus = () => ctx().messages.filter(m => m.auteur !== S.utilisateur?.uid);
 export const nonLus = () => {
-  if (location.hash.startsWith('#/discussion')) return 0;
+  if (CHAT.ouvert) return 0;
   const lu = dernierLu();
   return recus().filter(m => String(m.creeLe || '') > lu).length;
 };
@@ -81,7 +81,6 @@ export function notificationsDiscussion() {
 const court = (t, n) => { t = String(t || ''); return t.length > n ? t.slice(0, n - 1) + '…' : t; };
 
 /* ───────── vue ───────── */
-const FILTRES = [['tout', 'Tout'], ['remarques', 'Remarques à vérifier'], ['traitees', 'Remarques traitées'], ['mes', 'Mes remarques']];
 
 function quand(iso) {
   if (!iso) return '';
@@ -109,10 +108,20 @@ function bulle(m) {
     </div></div>`;
 }
 
-VUES.discussion = (filtre = 'tout') => {
+/* Fenêtre de chat flottante : un bouton rond en bas à droite ouvre la conversation. */
+const CHAT = { ouvert: false, filtre: 'tout' };
+const FILTRES_COURTS = { tout: 'Tout', remarques: 'À vérifier', traitees: 'Traitées', mes: 'Mes remarques' };
+
+export function bulleChat() {
+  if (!S.aid || !S.d) return '';
+  const n = nonLus();
+  if (!CHAT.ouvert) {
+    return h`<button class="chat-bouton pas-imprime" data-action="ouvrir-chat" aria-label="Ouvrir la discussion">💬${n ? h`<span class="pastille">${n > 9 ? '9+' : n}</span>` : ''}</button>`;
+  }
   const c = ctx();
   const moi = S.utilisateur?.uid;
   const tous = c.messages;
+  const filtre = CHAT.filtre;
   const liste = {
     tout: tous,
     remarques: tous.filter(m => m.type === 'remarque' && m.statut === 'ouverte'),
@@ -121,24 +130,57 @@ VUES.discussion = (filtre = 'tout') => {
   }[filtre] || tous;
   const nbOuvertes = tous.filter(m => m.type === 'remarque' && m.statut === 'ouverte').length;
   setTimeout(() => { marquerLu(); const f = document.getElementById('fil'); if (f) f.scrollTop = f.scrollHeight; }, 0);
-  return h`<div class="entete"><h1>Discussion</h1></div>
-  <p class="petit" style="margin-top:-6px">Échangez avec les membres. Pour signaler une information fausse, utilisez « Faire une remarque » en bas de la page concernée : le bureau la vérifie et la corrige si besoin.</p>
-  <div class="onglets pas-imprime">${FILTRES.map(([k, t]) => h`<a href="#/discussion/${k}" class="${k === filtre ? 'on' : ''}">${t}${k === 'remarques' && nbOuvertes ? h` <span class="pastille">${nbOuvertes}</span>` : ''}</a>`)}</div>
-  <div class="carte discussion">
+  return h`<section class="chat-panneau pas-imprime" role="dialog" aria-label="Discussion">
+    <div class="chat-tete"><b>Discussion</b><span class="petit">${c.asso.nom || ''}</span>
+      <button class="chat-fermer" data-action="fermer-chat" aria-label="Fermer">✕</button></div>
+    <div class="chat-filtres">${Object.entries(FILTRES_COURTS).map(([k, t]) => h`<button class="${k === filtre ? 'on' : ''}" data-action="chat-filtre" data-filtre="${k}">${t}${k === 'remarques' && nbOuvertes ? h` <span class="pastille">${nbOuvertes}</span>` : ''}</button>`)}</div>
     <div id="fil" class="fil">${liste.length ? liste.slice(-300).map(bulle) : h`<p class="vide">${filtre === 'tout' ? 'Aucun message pour l’instant. Écrivez le premier !' : 'Rien ici pour l’instant.'}</p>`}</div>
     ${filtre === 'tout' ? h`<form class="saisie-message" data-submit="envoyer-message">
-      <textarea name="texte" rows="2" maxlength="${LONGUEUR}" placeholder="Écrire un message…" required></textarea>
-      <button class="btn" aria-label="Envoyer">Envoyer</button></form>` : ''}
-  </div>`;
+      <textarea name="texte" rows="1" maxlength="${LONGUEUR}" placeholder="Écrire un message…" required></textarea>
+      <button class="btn" aria-label="Envoyer">➤</button></form>`
+      : h`<p class="petit chat-aide">Pour signaler une erreur : bouton « Faire une remarque » en bas de la page concernée.</p>`}
+  </section>`;
+}
+export function ouvrirChat(filtre = 'tout') {
+  CHAT.ouvert = true; CHAT.filtre = FILTRES_COURTS[filtre] ? filtre : 'tout';
+  document.getElementById('haut')?.classList.remove('tiroir');
+  document.body.classList.remove('sans-defilement');
+  rendre();
+}
+
+/* Ancienne adresse #/discussion (liens des notifications) : ouvre le chat sur le tableau de bord. */
+VUES.discussion = (filtre = 'tout') => {
+  CHAT.ouvert = true; if (FILTRES_COURTS[filtre]) CHAT.filtre = filtre;
+  return VUES.tableau();
 };
+document.addEventListener('click', e => {
+  const a = e.target.closest('a[href^="#/discussion"]');
+  if (!a) return;
+  e.preventDefault();
+  document.querySelectorAll('.deroulant').forEach(d => d.classList.add('cache'));
+  ouvrirChat(a.getAttribute('href').split('/')[2]);
+}, true);
+
+/* Entrée envoie le message (Maj + Entrée : retour à la ligne). */
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Enter' || e.shiftKey || !e.target.closest?.('.saisie-message textarea')) return;
+  e.preventDefault();
+  e.target.form.requestSubmit();
+});
 
 /* ───────── actions ───────── */
 Object.assign(ACTIONS, {
+  'ouvrir-chat'() { ouvrirChat(CHAT.filtre); },
+  'fermer-chat'() { CHAT.ouvert = false; rendre(); },
+  'chat-filtre'(el) { ouvrirChat(el.dataset.filtre); },
   async 'envoyer-message'(f) {
     const texte = f.texte.value.trim();
     if (!texte) return;
-    await ecrire({ type: 'message', texte: texte.slice(0, LONGUEUR), auteur: S.utilisateur.uid, auteurNom: monNom(), membreId: monRole()?.membreId || null, creeLe: new Date().toISOString() });
     f.texte.value = '';
+    await ecrire({ type: 'message', texte: texte.slice(0, LONGUEUR), auteur: S.utilisateur.uid, auteurNom: monNom(), membreId: monRole()?.membreId || null, creeLe: new Date().toISOString() });
+    // le champ garde le focus : on redessine tout de suite pour afficher le message, puis on y revient
+    S.rendreEnAttente = false; rendre();
+    document.querySelector('.saisie-message textarea')?.focus();
   },
   async remarque() {
     const cx = contexte();

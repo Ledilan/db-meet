@@ -6,7 +6,7 @@ import { ROLES, peut, CAISSES_PAR_DEFAUT, PARAMETRES_PAR_DEFAUT, format, situati
 import { h, brut, esc, toast } from './ui.js';
 import { VUES, ACTIONS, COULEUR, LOGO } from './vues.js';
 import './statistiques.js';
-import { notificationsDiscussion, barreRemarques, nonLus } from './discussion.js';
+import { notificationsDiscussion, barreRemarques, bulleChat } from './discussion.js';
 
 /* ───────────── état global ───────────── */
 export const S = {
@@ -168,7 +168,6 @@ const MENU = [
   ['prets', '⇄', 'Prêts'],
   ['resolutions', '✓', 'Résolutions'],
   ['paiements', '▣', 'Paiements'],
-  ['discussion', '✎', 'Discussion'],
   ['rapports', '▤', 'Rapports'],
   ['statistiques', '▥', 'Statistiques'],
   ['cassation', '⟲', 'Cassation'],
@@ -235,7 +234,7 @@ export function notifications() {
 const CLE_VUES = 'dbmeet-notifs-vues';
 const notifsVues = () => { try { return new Set(JSON.parse(localStorage.getItem(CLE_VUES) || '[]')); } catch { return new Set(); } };
 
-const TITRES = { reunion: 'Réunion', membre: 'Fiche membre', menu: 'Menu', admin: 'Plateforme', profil: 'Mon profil' };
+const TITRES = { discussion: 'Discussion', reunion: 'Réunion', membre: 'Fiche membre', menu: 'Menu', admin: 'Plateforme', profil: 'Mon profil' };
 const titrePage = vue => TITRES[vue] || (MENU.find(([id]) => id === vue) || [])[2] || 'db_meet';
 
 function gabarit(vue, contenu) {
@@ -285,7 +284,7 @@ function gabarit(vue, contenu) {
       </div>
     </div>
     <div id="voile" data-action="menu-lateral"></div>
-    <nav id="nav"><div class="tiroir-tete">${id.logo ? h`<img src="${id.logo}" alt="Logo" class="logo-asso">` : h`<img src="icones/icone.svg" alt="">`}<span><b>${id.titre}</b><small>${nom} · ${ROLES[role()] || role()}</small></span></div>${menuVisible().map(([mid, ic, t]) => h`<a href="#/${mid}" class="${actif === mid ? 'on' : ''}"><span class="ic">${ic}</span><span class="t">${t}</span>${mid === 'paiements' && aValider && droit('paiements') ? h`<span class="pastille">${aValider}</span>` : ''}${mid === 'discussion' && nonLus() ? h`<span class="pastille">${nonLus()}</span>` : ''}${mid === 'reunions' && enDirect ? h`<span class="pastille">●</span>` : ''}</a>`)}</nav>
+    <nav id="nav"><div class="tiroir-tete">${id.logo ? h`<img src="${id.logo}" alt="Logo" class="logo-asso">` : h`<img src="icones/icone.svg" alt="">`}<span><b>${id.titre}</b><small>${nom} · ${ROLES[role()] || role()}</small></span></div>${menuVisible().map(([mid, ic, t]) => h`<a href="#/${mid}" class="${actif === mid ? 'on' : ''}"><span class="ic">${ic}</span><span class="t">${t}</span>${mid === 'paiements' && aValider && droit('paiements') ? h`<span class="pastille">${aValider}</span>` : ''}${mid === 'reunions' && enDirect ? h`<span class="pastille">●</span>` : ''}</a>`)}</nav>
   </header>
   <main>
     ${demo ? h`<div class="bandeau info pas-imprime">Mode démonstration : données fictives enregistrées seulement dans ce navigateur. <button class="lien" data-action="reinit-demo">Réinitialiser</button></div>` : ''}
@@ -297,6 +296,7 @@ function gabarit(vue, contenu) {
   </main>
   <footer id="pied-page"><span>© ${new Date().getFullYear()} ${c.asso.charte?.nomComplet || c.asso.nom}${c.asso.charte?.devise ? ' · ' + c.asso.charte.devise : ''}</span>
     <span>db_meet ${APPLICATION.version} · <a href="https://dbinformatique.cm" target="_blank" rel="noopener">D&amp;B Informatique</a></span></footer>
+  ${bulleChat()}
   </div>`;
 }
 
