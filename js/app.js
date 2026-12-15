@@ -151,7 +151,7 @@ export function rendre() {
       .catch(e => { toast(e.message, true); location.hash = '#/'; rendre(); });
   }
   if (!S.aid) { racine.innerHTML = ecranAssociations().s; chargerAssociations(); return; }
-  if (!S.d) { racine.innerHTML = '<div class="chargement"><div class="rond"></div><p>Ouverture de l’association…</p></div>'; return; }
+  if (!S.d) { racine.innerHTML = '<div class="demarrage"><img src="icones/icone-192.png" alt=""><b>db_meet</b><small>Ouverture de l’association…</small></div>'; return; }
 
   const v = VUES[vue] || VUES.tableau;
   let contenu;

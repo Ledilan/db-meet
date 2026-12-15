@@ -22,7 +22,7 @@ async function lancer() {
     try {
       await Promise.race([
         import(`${base}js/app.js`), // sans paramètre : les autres modules importent « ./app.js » et doivent partager la même instance
-        new Promise((_, ko) => setTimeout(() => ko(new Error('délai dépassé')), 20000)),
+        new Promise((_, ko) => setTimeout(() => ko(new Error('délai dépassé')), 5000)),
       ]);
       const css = document.querySelector('link[rel=stylesheet]');
       if (css) css.href = `${base}css/app.css?t=${Date.now()}`;

@@ -6,7 +6,12 @@
   --r:12px; --sh:0 1px 3px rgba(33,37,92,.08),0 8px 24px rgba(33,37,92,.06);
 }
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
-html,body{height:100%}
+html,body{height:100%;max-width:100%;margin:0}
+html,body{background:var(--fond)}
+html{overflow-x:hidden}
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+img,svg,video,canvas{max-width:100%}
+.grille>*,.tuiles>*{min-width:0}
 body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
   background:var(--fond);color:var(--texte);font-size:15px;line-height:1.5;overflow-x:hidden}
 button,input,select,textarea{font-family:inherit;font-size:inherit;color:inherit}
@@ -138,10 +143,10 @@ dialog .bienvenue{padding:0}
 .g2{grid-template-columns:repeat(2,minmax(0,1fr))}
 .g3{grid-template-columns:repeat(3,minmax(0,1fr))}
 .g21{grid-template-columns:minmax(0,2fr) minmax(0,1fr)}
-.tuiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:12px;margin-bottom:16px}
+.tuiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,12em),1fr));gap:12px;margin-bottom:16px}
 .tuile{background:var(--blanc);border-radius:var(--r);box-shadow:var(--sh);padding:14px 16px}
 .tuile small{display:block;font-size:12.5px;color:var(--gris);font-weight:600}
-.tuile b{display:block;font-size:22px;letter-spacing:-.4px;margin-top:2px;font-variant-numeric:tabular-nums}
+.tuile b{display:block;font-size:22px;letter-spacing:-.4px;margin-top:2px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 .tuile span{font-size:12.5px;color:var(--gris)}
 
 /* boutons */
@@ -274,7 +279,7 @@ dialog .boutons{display:flex;justify-content:flex-end;gap:8px;margin-top:10px}
   .entete .actions{width:100%}
   .entete .actions .btn{flex:1 1 auto}
   .g2,.g3,.g21{grid-template-columns:1fr}
-  .tuiles{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  .tuiles{grid-template-columns:repeat(auto-fill,minmax(min(100%,9.5em),1fr));gap:10px}
   .tuile{padding:12px}
   .tuile b{font-size:17px}
   .carte{padding:14px;border-radius:12px}
@@ -307,6 +312,8 @@ dialog .boutons{display:flex;justify-content:flex-end;gap:8px;margin-top:10px}
   dialog .boutons .btn{flex:1}
   .bandeau{font-size:13.5px}
   .presences{grid-template-columns:1fr}
+  .carte{overflow-x:auto}
+  td,th{padding-left:5px;padding-right:5px}
   .presence .choix button{width:40px;height:36px}
   .onglets a{padding:9px 10px}
 }
@@ -372,7 +379,7 @@ details.groupe>summary::-webkit-details-marker{display:none}
 details.groupe>summary::before{content:'›';font-weight:700;color:var(--gris);transition:transform .15s;margin-right:2px}
 details.groupe[open]>summary::before{transform:rotate(90deg)}
 details.groupe[open]>summary{border-bottom:1px solid var(--ligne)}
-.groupe-titre{flex:1;font-weight:600}
+.groupe-titre{flex:1;min-width:0;font-weight:600}
 .groupe-montants{display:flex;gap:10px;white-space:nowrap;font-variant-numeric:tabular-nums}
 .groupe-montants .pos{color:var(--ok)}
 details.groupe table{margin:0}

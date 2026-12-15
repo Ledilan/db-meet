@@ -37,6 +37,26 @@ jobs:
           # doivent figurer dans package.json pour que « cap sync » les intègre ; --omit=dev évite les outils de test.
           npm install --no-audit --no-fund --omit=dev @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7 @capacitor/assets@3 @capacitor/local-notifications@7
           npx cap add android
+          # Activité principale : respecte les gros caractères du téléphone jusqu'à 115 % (au-delà, la mise en page
+          # déborde) et empêche la vue « dézoomée » qui rétrécissait l'application.
+          cat > android/app/src/main/java/cm/dbinformatique/meet/MainActivity.java <<'JAVA'
+          package cm.dbinformatique.meet;
+
+          import android.os.Bundle;
+          import android.webkit.WebSettings;
+          import com.getcapacitor.BridgeActivity;
+
+          public class MainActivity extends BridgeActivity {
+              @Override
+              public void onCreate(Bundle savedInstanceState) {
+                  super.onCreate(savedInstanceState);
+                  WebSettings s = getBridge().getWebView().getSettings();
+                  s.setTextZoom(Math.min(s.getTextZoom(), 115));
+                  s.setLoadWithOverviewMode(false);
+                  s.setUseWideViewPort(true);
+              }
+          }
+          JAVA
           mkdir -p assets && cp icones/icone-512.png assets/icon-only.png
           cp icones/android-avant.png assets/icon-foreground.png
           cp icones/android-fond.png assets/icon-background.png

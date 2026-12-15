@@ -55,18 +55,23 @@ export async function signalerAuSysteme(aid, liste, titreAsso) {
   for (const x of liste) vues.add(x.cle);
   try { localStorage.setItem(cle, JSON.stringify([...vues].slice(-300))); } catch {}
   if (premiere || !nouvelles.length) return;
-  // Application au premier plan : la cloche suffit ; on ne dérange que si elle est en arrière-plan.
-  if (document.visibilityState === 'visible') return;
+  // Au premier plan : seuls les messages et remarques de la discussion sont signalés (si la fenêtre de chat
+  // est fermée) ; le reste apparaît dans la cloche. En arrière-plan : tout est signalé.
+  const chat = x => /^(msg|rq|rqt)-/.test(x.cle);
+  const aSignaler = document.visibilityState === 'visible'
+    ? (document.querySelector('.chat-panneau') ? [] : nouvelles.filter(chat))
+    : nouvelles;
+  if (!aSignaler.length) return;
   const titre = titreAsso || 'db_meet';
   try {
     if (natif()) {
       installerEcoute();
       const p = await LN().checkPermissions();
       if (p.display !== 'granted') return;
-      await LN().schedule({ notifications: nouvelles.slice(0, 5).map(x => ({ id: idNum(x.cle), title: titre, body: x.texte, extra: { lien: x.lien } })) });
+      await LN().schedule({ notifications: aSignaler.slice(0, 5).map(x => ({ id: idNum(x.cle), title: titre, body: x.texte, extra: { lien: x.lien } })) });
     } else if ('Notification' in window && Notification.permission === 'granted') {
       const reg = await navigator.serviceWorker?.getRegistration?.();
-      for (const x of nouvelles.slice(0, 5)) {
+      for (const x of aSignaler.slice(0, 5)) {
         const opt = { body: x.texte, tag: x.cle, icon: 'icones/icone-192.png', data: { lien: x.lien } };
         if (reg) await reg.showNotification(titre, opt); else new Notification(titre, opt);
       }

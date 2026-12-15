@@ -109,7 +109,10 @@ export class MoteurDemo {
 
 /* ─────────────────────────── Moteur Firebase ─────────────────────────── */
 
-const SDK = 'https://www.gstatic.com/firebasejs/10.12.5/';
+/* SDK Firebase 10.14.1 livré avec l'application (js/vendor/firebase, licence Apache 2.0) : plus de
+   téléchargement depuis www.gstatic.com au démarrage. Dans l'APK, on prend toujours la copie embarquée
+   (https://localhost), même quand le reste de l'application vient de la version en ligne. */
+const SDK = (window.Capacitor?.isNativePlatform?.() ? 'https://localhost/js/' : new URL('./', import.meta.url).href) + 'vendor/firebase/';
 
 export class MoteurFirebase {
   constructor(config) {
@@ -118,7 +121,7 @@ export class MoteurFirebase {
   }
 
   async demarrer(surUtilisateur) {
-    const delai = new Promise((_, non) => setTimeout(() => non(new Error('Le service Firebase (www.gstatic.com) ne répond pas.')), 20000));
+    const delai = new Promise((_, non) => setTimeout(() => non(new Error('Le service Firebase ne répond pas.')), 20000));
     const [appM, authM, fsM] = await Promise.race([delai, Promise.all([
       import(SDK + 'firebase-app.js'), import(SDK + 'firebase-auth.js'), import(SDK + 'firebase-firestore.js')])]);
     this.A = authM; this.F = fsM;
