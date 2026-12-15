@@ -41,6 +41,15 @@ service cloud.firestore {
     function ecrit(aid, roles) { return aRole(aid, roles) && active(aid); }
     function lecture(aid) { return estMembre(aid) || adminPlateforme(); }
     function modifie() { return request.resource.data.diff(resource.data).affectedKeys(); }
+    // L'auteur technique d'une écriture (majPar) est toujours le compte connecté : pas d'usurpation.
+    function signe() { return !('majPar' in request.resource.data) || request.resource.data.majPar == moi(); }
+    function texteCourt(champ, max) {
+      return !(champ in request.resource.data) || request.resource.data[champ] == null
+        || (request.resource.data[champ] is string && request.resource.data[champ].size() <= max);
+    }
+    function montantValide() {
+      return request.resource.data.montant is number && request.resource.data.montant >= 0 && request.resource.data.montant < 1000000000;
+    }
     function roleValide(r) { return r in ['president', 'secretaire', 'tresorier', 'commissaire', 'membre']; }
 
     /* ── index personnel : la liste de mes associations ── */
@@ -116,22 +125,26 @@ service cloud.firestore {
 
       match /membres/{id} {
         allow read: if lecture(aid);
-        allow create, update: if ecrit(aid, ['president', 'secretaire'])
+        allow create, update: if ecrit(aid, ['president', 'secretaire']) && signe()
+          && texteCourt('nom', 200) && texteCourt('remarque', 2000)
           && (!('photo' in request.resource.data) || (request.resource.data.photo is string && request.resource.data.photo.size() < 250000));
         allow delete: if ecrit(aid, ['president', 'secretaire']);
       }
 
       match /reunions/{id} {
         allow read: if lecture(aid);
-        allow create, delete: if ecrit(aid, ['president', 'secretaire']);
-        allow update: if ecrit(aid, ['president', 'secretaire'])
-          || (ecrit(aid, ['tresorier']) && modifie().hasOnly(['presences', 'majPar', 'majLe']));
+        allow create: if ecrit(aid, ['president', 'secretaire']) && signe();
+        allow delete: if ecrit(aid, ['president', 'secretaire']);
+        allow update: if signe() && (ecrit(aid, ['president', 'secretaire'])
+          || (ecrit(aid, ['tresorier']) && modifie().hasOnly(['presences', 'majPar', 'majLe'])));
       }
 
       match /mouvements/{id} {
         allow read: if lecture(aid);
-        allow create, update: if ecrit(aid, ['president', 'tresorier'])
+        allow create, update: if ecrit(aid, ['president', 'tresorier']) && signe()
           && request.resource.data.montant is number
+          && request.resource.data.montant > -1000000000 && request.resource.data.montant < 1000000000
+          && texteCourt('motif', 500)
           && request.resource.data.sens in ['entree', 'sortie', 'imputation']
           && request.resource.data.caisse is string;
         allow delete: if ecrit(aid, ['president', 'tresorier']);
@@ -139,15 +152,17 @@ service cloud.firestore {
 
       match /emprunts/{id} {
         allow read: if lecture(aid);
-        allow create, update: if ecrit(aid, ['president', 'tresorier'])
+        allow create, update: if ecrit(aid, ['president', 'tresorier']) && signe()
           && request.resource.data.principal is number
-          && request.resource.data.principal >= 0;
+          && request.resource.data.principal >= 0 && request.resource.data.principal < 1000000000
+          && texteCourt('remarque', 2000);
         allow delete: if ecrit(aid, ['president', 'tresorier']);
       }
 
       match /resolutions/{id} {
         allow read: if lecture(aid);
-        allow create, update, delete: if ecrit(aid, ['president', 'secretaire']);
+        allow create, update: if ecrit(aid, ['president', 'secretaire']) && signe() && texteCourt('texte', 5000);
+        allow delete: if ecrit(aid, ['president', 'secretaire']);
       }
 
       /* ── discussion et remarques sur les informations ──
@@ -159,26 +174,32 @@ service cloud.firestore {
           && request.resource.data.type in ['message', 'remarque']
           && request.resource.data.texte is string
           && request.resource.data.texte.size() > 0 && request.resource.data.texte.size() <= 2000
-          && (request.resource.data.type == 'message' || request.resource.data.statut == 'ouverte');
+          && signe() && texteCourt('auteurNom', 120)
+          && (request.resource.data.type == 'message' || (request.resource.data.statut == 'ouverte'
+              && request.resource.data.cible.lien is string && request.resource.data.cible.lien.matches('^#/[A-Za-z0-9_/%.-]*$')
+              && request.resource.data.cible.libelle is string && request.resource.data.cible.libelle.size() <= 120));
         allow update: if ecrit(aid, ['president', 'secretaire', 'tresorier'])
           && resource.data.type == 'remarque'
           && request.resource.data.statut in ['ouverte', 'corrigee', 'rejetee']
-          && modifie().hasOnly(['statut', 'reponse', 'traitePar', 'traiteParNom', 'traiteLe', 'majPar', 'majLe']);
+          && modifie().hasOnly(['statut', 'reponse', 'traitePar', 'traiteParNom', 'traiteLe', 'majPar', 'majLe'])
+          && signe() && texteCourt('reponse', 2000)
+          && (!('traitePar' in modifie()) || request.resource.data.traitePar == moi());
         allow delete: if (connecte() && resource.data.auteur == moi()) || ecrit(aid, ['president']);
       }
 
       match /paiements/{id} {
         allow read: if lecture(aid);
         // Un membre déclare SES paiements ; le trésorier les valide ou les rejette.
-        allow create: if ecrit(aid, ['president', 'tresorier'])
-          || (estMembre(aid) && active(aid)
+        allow create: if (ecrit(aid, ['president', 'tresorier']) && signe())
+          || (estMembre(aid) && active(aid) && signe() && montantValide()
               && request.resource.data.statut == 'declare'
               && request.resource.data.declarePar == moi()
               && request.resource.data.membreId != null
               && request.resource.data.membreId == get(roleDoc(aid)).data.membreId
               && request.resource.data.montant is number
               && request.resource.data.montant > 0);
-        allow update, delete: if ecrit(aid, ['president', 'tresorier']);
+        allow update: if ecrit(aid, ['president', 'tresorier']) && signe();
+        allow delete: if ecrit(aid, ['president', 'tresorier']);
       }
     }
 

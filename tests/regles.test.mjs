@@ -143,7 +143,7 @@ test('photo de membre : taille limitée', async () => {
 test('discussion : chacun écrit en son nom, le bureau traite les remarques', async () => {
   const msg = id => doc(db('mem'), 'associations', A, 'messages', id);
   await assertSucceeds(setDoc(msg('x1'), { type: 'message', texte: 'Bonjour', auteur: 'mem' }));
-  await assertSucceeds(setDoc(msg('x2'), { type: 'remarque', statut: 'ouverte', texte: 'Solde faux', auteur: 'mem', cible: { lien: '#/membre/m4' } }));
+  await assertSucceeds(setDoc(msg('x2'), { type: 'remarque', statut: 'ouverte', texte: 'Solde faux', auteur: 'mem', cible: { lien: '#/membre/m4', libelle: 'Fiche' } }));
   await assertFails(setDoc(msg('x3'), { type: 'message', texte: 'Usurpation', auteur: 'pres' }));
   await assertFails(setDoc(msg('x4'), { type: 'remarque', statut: 'corrigee', texte: 'Déjà traitée', auteur: 'mem' }));
   await assertFails(setDoc(doc(db('autre'), 'associations', A, 'messages', 'x5'), { type: 'message', texte: 'Intrus', auteur: 'autre' }));
@@ -157,4 +157,22 @@ test('discussion : chacun écrit en son nom, le bureau traite les remarques', as
   await assertFails(deleteDoc(doc(db('sec'), 'associations', A, 'messages', 'x1')));
   await assertSucceeds(deleteDoc(msg('x1')));
   await assertSucceeds(deleteDoc(doc(db('pres'), 'associations', A, 'messages', 'x2')));
+});
+
+test('sécurité : pas d’usurpation de signature, liens de remarque internes, montants bornés', async () => {
+  const m = uid => doc(db(uid), 'associations', A, 'messages', 'z' + uid);
+  await assertFails(setDoc(m('mem'), { type: 'message', texte: 'x', auteur: 'mem', majPar: 'pres' }));
+  await assertSucceeds(setDoc(m('mem'), { type: 'message', texte: 'x', auteur: 'mem', majPar: 'mem' }));
+  const rq = lien => ({ type: 'remarque', statut: 'ouverte', texte: 'x', auteur: 'sec', cible: { lien, libelle: 'Page' } });
+  await assertFails(setDoc(doc(db('sec'), 'associations', A, 'messages', 'l1'), rq('javascript:alert(1)')));
+  await assertFails(setDoc(doc(db('sec'), 'associations', A, 'messages', 'l2'), rq('https://exemple.com')));
+  await assertSucceeds(setDoc(doc(db('sec'), 'associations', A, 'messages', 'l3'), rq('#/membre/m4')));
+  // le bureau ne peut pas faire croire qu'un autre a traité la remarque
+  await assertFails(updateDoc(doc(db('tres'), 'associations', A, 'messages', 'l3'), { statut: 'corrigee', traitePar: 'pres' }));
+  await assertSucceeds(updateDoc(doc(db('tres'), 'associations', A, 'messages', 'l3'), { statut: 'corrigee', traitePar: 'tres' }));
+  // montants absurdes refusés, signature imposée sur les finances
+  await assertFails(setDoc(doc(db('tres'), 'associations', A, 'mouvements', 'g1'), { ...mvt, montant: 5e9 }));
+  await assertFails(setDoc(doc(db('tres'), 'associations', A, 'mouvements', 'g2'), { ...mvt, majPar: 'pres' }));
+  await assertSucceeds(setDoc(doc(db('tres'), 'associations', A, 'mouvements', 'g3'), { ...mvt, majPar: 'tres' }));
+  await assertFails(setDoc(doc(db('mem'), 'associations', A, 'paiements', 'y9'), { statut: 'declare', declarePar: 'mem', membreId: 'm4', montant: 5e9 }));
 });

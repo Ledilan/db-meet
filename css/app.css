@@ -322,8 +322,8 @@ dialog .boutons{display:flex;justify-content:flex-end;gap:8px;margin-top:10px}
 .chat-bouton .pastille,.chat-filtres .pastille{background:var(--rouge);color:#fff;font-size:10.5px;font-weight:700;min-width:18px;height:18px;border-radius:9px;display:inline-flex;align-items:center;justify-content:center;padding:0 5px}
 .chat-bouton .pastille{position:absolute;top:-2px;right:-2px;border:2px solid #fff}
 .chat-panneau{position:fixed;right:18px;bottom:18px;z-index:60;width:380px;height:min(600px,calc(100vh - 100px));background:var(--blanc);border-radius:16px;box-shadow:0 12px 40px rgba(33,37,92,.28);display:flex;flex-direction:column;overflow:hidden}
-.chat-tete{display:flex;align-items:baseline;gap:8px;padding:12px 14px;background:var(--encre);color:#fff}
-.chat-tete .petit{color:#C6CCF2;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chat-tete{display:flex;align-items:baseline;gap:8px;padding:12px 14px;background:linear-gradient(90deg,var(--indigo),#5B67D6);color:#fff}
+.chat-tete .petit{color:#E3E6FF;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .chat-fermer{color:#fff;font-size:18px;padding:0 4px}
 .chat-filtres{display:flex;gap:4px;padding:8px 10px;border-bottom:1px solid var(--ligne);overflow-x:auto}
 .chat-filtres button{padding:4px 10px;border-radius:14px;font-size:13px;color:var(--gris);white-space:nowrap}
@@ -357,7 +357,7 @@ dialog .boutons{display:flex;justify-content:flex-end;gap:8px;margin-top:10px}
 .barre-remarques{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;margin-top:22px;padding:10px 14px;border:1px dashed var(--ligne);border-radius:var(--r);background:var(--blanc)}
 .remarques-page{color:var(--warn);font-weight:600}
 .petit-btn{padding:6px 12px;font-size:13.5px}
-@media (max-width:720px){.bulle{max-width:88%}.chat-panneau{right:0;left:0;bottom:0;width:auto;height:calc(100% - 56px);border-radius:16px 16px 0 0}.chat-bouton{right:14px;bottom:calc(14px + env(safe-area-inset-bottom))}}
+@media (max-width:720px){.bulle{max-width:88%}.chat-panneau{right:0;left:0;top:var(--vv-haut,0px);bottom:auto;width:auto;height:var(--vv-h,100%);border-radius:0;z-index:70}.chat-tete{padding-top:calc(12px + env(safe-area-inset-top))}.clavier .chat-panneau .saisie-message{padding-bottom:8px}.chat-bouton{right:14px;bottom:calc(14px + env(safe-area-inset-bottom))}}
 
 /* ── Caisses regroupées ── */
 .groupe-entete{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;margin-bottom:8px}

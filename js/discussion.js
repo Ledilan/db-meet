@@ -66,7 +66,7 @@ export function notificationsDiscussion() {
   const n = nonLus();
   if (n) {
     const dern = recus().at(-1);
-    l.push({ cle: 'msg-' + (dern?.id || n), ic: '✎', texte: n === 1 ? `Nouveau message de ${dern.auteurNom || 'un membre'} : ${court(dern.texte, 60)}` : `${n} nouveaux messages dans la discussion`, lien: '#/discussion' });
+    l.push({ cle: 'msg-' + (dern?.id || n), ic: '✎', texte: n === 1 ? `Nouveau message de ${nomAuteur(dern)} : ${court(dern.texte, 60)}` : `${n} nouveaux messages dans la discussion`, lien: '#/discussion' });
   }
   if (peutTraiter()) {
     const o = ctx().messages.filter(m => m.type === 'remarque' && m.statut === 'ouverte');
@@ -77,6 +77,15 @@ export function notificationsDiscussion() {
     l.push({ cle: 'rqt-' + m.id + m.statut, ic: m.statut === 'corrigee' ? '✓' : 'ℹ', texte: `Votre remarque « ${court(m.texte, 40)} » : ${STATUTS[m.statut].toLowerCase()}`, lien: '#/discussion/mes' });
   }
   return l;
+}
+/* Sécurité : un lien de remarque ne peut viser qu'une page de l'application (jamais « javascript: » ni un site externe). */
+const lienInterne = l => (/^#\/[\w\-\/%.]*$/.test(String(l || '')) ? l : '#/tableau');
+/* Le nom affiché vient du profil de l'auteur dans l'association (et non du nom qu'il a lui-même enregistré). */
+function nomAuteur(m) {
+  const r = (S.d?.roles || []).find(x => x.id === m.auteur);
+  if (r?.membreId && nomMembre(r.membreId) !== '?') return nomMembre(r.membreId);
+  if (r?.nom && !String(r.nom).includes('@')) return r.nom;
+  return m.auteurNom || 'Membre';
 }
 const court = (t, n) => { t = String(t || ''); return t.length > n ? t.slice(0, n - 1) + '…' : t; };
 
@@ -96,10 +105,10 @@ function bulle(m) {
   const moi = m.auteur === S.utilisateur?.uid;
   const rq = m.type === 'remarque';
   return h`<div class="bulle ${moi ? 'de-moi' : ''} ${rq ? 'rq ' + (m.statut || 'ouverte') : ''}" id="msg-${m.id}">
-    <div class="bulle-tete"><b>${moi ? 'Vous' : m.auteurNom || 'Membre'}</b><span>${quand(m.creeLe)}</span></div>
-    ${rq ? h`<div class="bulle-cible">⚑ Remarque sur <a href="${m.cible?.lien || '#/tableau'}">${m.cible?.libelle || 'une page'}</a> <span class="statut-rq ${m.statut}">${STATUTS[m.statut] || ''}</span></div>` : ''}
+    <div class="bulle-tete"><b>${moi ? 'Vous' : nomAuteur(m)}</b><span>${quand(m.creeLe)}</span></div>
+    ${rq ? h`<div class="bulle-cible">⚑ Remarque sur <a href="${lienInterne(m.cible?.lien)}">${m.cible?.libelle || 'une page'}</a> <span class="statut-rq ${m.statut}">${STATUTS[m.statut] || ''}</span></div>` : ''}
     <div class="bulle-texte">${m.texte}</div>
-    ${rq && m.statut !== 'ouverte' ? h`<div class="bulle-reponse"><b>${m.traiteParNom || 'Le bureau'}</b>${m.reponse ? h` : ${m.reponse}` : ''}</div>` : ''}
+    ${rq && m.statut !== 'ouverte' ? h`<div class="bulle-reponse"><b>${m.traitePar ? nomAuteur({ auteur: m.traitePar, auteurNom: m.traiteParNom }) : 'Le bureau'}</b>${m.reponse ? h` : ${m.reponse}` : ''}</div>` : ''}
     <div class="bulle-actions">
       ${rq && peutTraiter() && m.statut === 'ouverte' ? h`<button class="lien" data-action="traiter-remarque" data-id="${m.id}" data-statut="corrigee">✓ Corrigée</button>
         <button class="lien" data-action="traiter-remarque" data-id="${m.id}" data-statut="rejetee">Pas d’erreur</button>` : ''}
@@ -161,6 +170,25 @@ document.addEventListener('click', e => {
   ouvrirChat(a.getAttribute('href').split('/')[2]);
 }, true);
 
+/* Téléphone : la fenêtre de chat suit la partie visible de l'écran (le clavier la réduit),
+   pour que la bande « Discussion » reste toujours en haut et la saisie juste au-dessus du clavier. */
+function suivreEcranVisible() {
+  const vv = window.visualViewport;
+  if (!vv) return;
+  const maj = () => {
+    const r = document.documentElement.style;
+    r.setProperty('--vv-haut', vv.offsetTop + 'px');
+    r.setProperty('--vv-h', vv.height + 'px');
+    document.documentElement.classList.toggle('clavier', vv.height < window.innerHeight - 120);
+    const f = document.getElementById('fil');
+    if (f && CHAT.ouvert) f.scrollTop = f.scrollHeight;
+  };
+  vv.addEventListener('resize', maj);
+  vv.addEventListener('scroll', maj);
+  maj();
+}
+suivreEcranVisible();
+
 /* Entrée envoie le message (Maj + Entrée : retour à la ligne). */
 document.addEventListener('keydown', e => {
   if (e.key !== 'Enter' || e.shiftKey || !e.target.closest?.('.saisie-message textarea')) return;
@@ -188,7 +216,7 @@ Object.assign(ACTIONS, {
       <label>Qu’est-ce qui ne va pas ?<textarea name="texte" rows="4" maxlength="${LONGUEUR}" required placeholder="Ex. : mon versement de secours du 30/08 n’apparaît pas ; le solde devrait être…"></textarea></label>
       <p class="petit">Votre remarque est visible par tous les membres dans la Discussion. Le bureau la vérifie et corrige l’information si l’erreur est avérée.</p>`, { valider: 'Envoyer la remarque' });
     if (!v?.texte?.trim()) return;
-    await ecrire({ type: 'remarque', statut: 'ouverte', texte: v.texte.trim().slice(0, LONGUEUR), cible: { lien: cx.lien, libelle: cx.libelle },
+    await ecrire({ type: 'remarque', statut: 'ouverte', texte: v.texte.trim().slice(0, LONGUEUR), cible: { lien: lienInterne(cx.lien), libelle: String(cx.libelle).slice(0, 120) },
       auteur: S.utilisateur.uid, auteurNom: monNom(), membreId: monRole()?.membreId || null, creeLe: new Date().toISOString() });
     toast('Remarque envoyée au bureau.');
   },
@@ -197,8 +225,8 @@ Object.assign(ACTIONS, {
     if (!m) return;
     const corrigee = el.dataset.statut === 'corrigee';
     const v = await formulaire(corrigee ? 'Remarque corrigée' : 'Pas d’erreur', h`<p class="petit">« ${court(m.texte, 160)} »</p>
-      <label>Réponse à ${m.auteurNom || 'l’auteur'}${corrigee ? ' (facultatif)' : ''}<textarea name="reponse" rows="3" maxlength="${LONGUEUR}" ${corrigee ? '' : brut('required')} placeholder="${corrigee ? 'Ex. : versement ajouté, merci.' : 'Expliquez pourquoi l’information est juste.'}"></textarea></label>
-      ${corrigee ? h`<p class="petit">Pensez à faire la correction sur <a href="${m.cible?.lien || '#/tableau'}">${m.cible?.libelle || 'la page'}</a> si ce n’est pas déjà fait.</p>` : ''}`, { valider: 'Enregistrer' });
+      <label>Réponse à ${nomAuteur(m)}${corrigee ? ' (facultatif)' : ''}<textarea name="reponse" rows="3" maxlength="${LONGUEUR}" ${corrigee ? '' : brut('required')} placeholder="${corrigee ? 'Ex. : versement ajouté, merci.' : 'Expliquez pourquoi l’information est juste.'}"></textarea></label>
+      ${corrigee ? h`<p class="petit">Pensez à faire la correction sur <a href="${lienInterne(m.cible?.lien)}">${m.cible?.libelle || 'la page'}</a> si ce n’est pas déjà fait.</p>` : ''}`, { valider: 'Enregistrer' });
     if (!v) return;
     await ecrire({ id: m.id, statut: el.dataset.statut, reponse: (v.reponse || '').trim().slice(0, LONGUEUR), traitePar: S.utilisateur.uid, traiteParNom: `${monNom()} (${ROLES[role()] || role()})`, traiteLe: new Date().toISOString() });
     toast('Remarque mise à jour.');

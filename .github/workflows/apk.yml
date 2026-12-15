@@ -25,9 +25,17 @@ jobs:
         run: |
           mkdir -p www
           cp -r index.html 404.html manifest.webmanifest css js icones www/
+          # Politique de sécurité (CSP) : celle du site, plus la version en ligne (GitHub Pages) que l'APK charge.
+          CSP=$(grep -o "Content-Security-Policy: .*" _headers | head -1 | sed "s/Content-Security-Policy: //; s/ frame-ancestors 'none';//; s/; upgrade-insecure-requests//")
+          P=https://ledilan.github.io
+          CSP=$(echo "$CSP" | sed "s#script-src 'self'#script-src 'self' $P#; s#style-src 'self'#style-src 'self' $P#; s#img-src 'self'#img-src 'self' $P#; s#connect-src 'self'#connect-src 'self' $P#")
+          sed -i "s#<head>#<head>\n  <meta http-equiv=\"Content-Security-Policy\" content=\"${CSP}\">#" www/index.html
+          grep -c "Content-Security-Policy" www/index.html
       - name: Projet Android (Capacitor)
         run: |
           npm install --no-save @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7 @capacitor/assets@3
+          # extensions natives : elles doivent figurer dans package.json pour que « cap sync » les intègre
+          npm install --no-audit --no-fund --omit=dev @capacitor/local-notifications@7
           npx cap add android
           mkdir -p assets && cp icones/icone-512.png assets/icon-only.png
           cp icones/android-avant.png assets/icon-foreground.png
@@ -57,13 +65,26 @@ jobs:
           else keytool -genkeypair -keystore ~/.android/debug.keystore -storepass android -keypass android -alias androiddebugkey \
                  -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"; echo "Clé : nouvelle (conservée dans le cache)"; fi
           keytool -list -v -keystore ~/.android/debug.keystore -storepass android | grep -m1 SHA256
+      # APK de production (non débogable, WebView non inspectable), signée avec la même clé stable.
       - name: Compilation de l'APK
         working-directory: android
-        run: ./gradlew assembleDebug --no-daemon
+        run: |
+          cat >> app/build.gradle <<'GRADLE'
+
+          android {
+              buildTypes {
+                  release {
+                      signingConfig signingConfigs.debug
+                      minifyEnabled false
+                  }
+              }
+          }
+          GRADLE
+          ./gradlew assembleRelease --no-daemon
       - name: Publication
         env: { GH_TOKEN: '${{ github.token }}' }
         run: |
-          cp android/app/build/outputs/apk/debug/app-debug.apk db-meet.apk
+          cp android/app/build/outputs/apk/release/app-release.apk db-meet.apk
           gh release view apk >/dev/null 2>&1 || gh release create apk --title "Application Android db_meet" --notes "Télécharger db-meet.apk puis l'ouvrir sur le téléphone (autoriser l'installation depuis cette source)."
           gh release upload apk db-meet.apk --clobber
           gh release edit apk --notes "Version ${VERSION} (construction n° ${GITHUB_RUN_NUMBER}, ${MODE}). Télécharger db-meet.apk puis l'ouvrir sur le téléphone (autoriser l'installation depuis cette source)."

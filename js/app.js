@@ -7,6 +7,7 @@ import { h, brut, esc, toast } from './ui.js';
 import { VUES, ACTIONS, COULEUR, LOGO } from './vues.js';
 import './statistiques.js';
 import { notificationsDiscussion, barreRemarques, bulleChat } from './discussion.js';
+import { signalerAuSysteme, preparer as preparerNotifsOS, etatAutorisation, demanderAutorisation } from './notif-os.js';
 
 /* ───────────── état global ───────────── */
 export const S = {
@@ -97,9 +98,12 @@ export function ouvrirAssociation(aid) {
       fermerAssociation();
       return;
     }
+    const premiere = !S.d;
     S.d = donnees;
     if (!S.d.asso) { fermerAssociation(); return; }
     planifierRendu();
+    if (premiere) preparerNotifsOS();
+    signalerAuSysteme(aid, notifications(), S.d.asso.nom);
   });
 }
 export function fermerAssociation() {
@@ -267,6 +271,7 @@ function gabarit(vue, contenu) {
           <button class="icone-haut cloche" data-action="cloche" aria-label="Notifications">🔔${nonLues ? h`<span class="pastille">${nonLues > 9 ? '9+' : nonLues}</span>` : ''}</button>
           <div id="notifs" class="deroulant cache">
             <div class="deroulant-titre">Notifications</div>
+            ${etatAutorisation() === 'default' ? h`<a href="#" class="notif" data-action="activer-notifs-os"><span class="ic">🔔</span><span><b>Recevoir les notifications sur cet appareil</b></span></a>` : ''}
             ${notifs.length ? notifs.map(x => h`<a href="${x.lien}" class="notif ${vues.has(x.cle) ? '' : 'nouvelle'} ${x.fort ? 'forte' : ''}"><span class="ic">${x.ic}</span><span>${x.texte}</span></a>`) : h`<p class="petit" style="padding:12px">Rien de nouveau.</p>`}
           </div>
         </div>
@@ -501,6 +506,10 @@ Object.assign(ACTIONS, {
       await S.moteur.F.updateDoc(S.moteur.F.doc(S.moteur.db, 'associations', el.dataset.id), { statut: el.dataset.statut });
       toast('Statut mis à jour.'); chargerAdmin();
     } catch (e) { toast(e.message, true); }
+  },
+  async 'activer-notifs-os'() {
+    toast((await demanderAutorisation()) ? 'Notifications activées sur cet appareil.' : 'Notifications refusées : vous pouvez les autoriser dans les réglages.', false);
+    rendre();
   },
   cloche() {
     const p = document.getElementById('notifs');

@@ -4,7 +4,7 @@
    en ligne ne répond pas à temps, on démarre la copie embarquée. Partout ailleurs, on démarre directement. */
 import { APPLICATION } from './config.js';
 
-const MODULES = ['app', 'config', 'vues', 'calculs', 'ui', 'donnees', 'demo', 'statistiques', 'calculs-stats', 'discussion'];
+const MODULES = ['app', 'config', 'vues', 'calculs', 'ui', 'donnees', 'demo', 'statistiques', 'calculs-stats', 'discussion', 'notif-os'];
 const natif = !!window.Capacitor?.isNativePlatform?.() && location.hostname === 'localhost';
 
 // Les APK ≥ 1.8.3 réservent elles-mêmes la place des barres du téléphone (adjustMarginsForEdgeToEdge).
