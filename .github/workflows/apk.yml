@@ -33,9 +33,9 @@ jobs:
           grep -c "Content-Security-Policy" www/index.html
       - name: Projet Android (Capacitor)
         run: |
-          npm install --no-save @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7 @capacitor/assets@3
-          # extensions natives : elles doivent figurer dans package.json pour que « cap sync » les intègre
-          npm install --no-audit --no-fund --omit=dev @capacitor/local-notifications@7
+          # Un seul « npm install » (un second effacerait les paquets du premier). Les extensions natives
+          # doivent figurer dans package.json pour que « cap sync » les intègre ; --omit=dev évite les outils de test.
+          npm install --no-audit --no-fund --omit=dev @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7 @capacitor/assets@3 @capacitor/local-notifications@7
           npx cap add android
           mkdir -p assets && cp icones/icone-512.png assets/icon-only.png
           cp icones/android-avant.png assets/icon-foreground.png
