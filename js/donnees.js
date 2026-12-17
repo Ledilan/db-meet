@@ -151,13 +151,43 @@ export class MoteurDemo {
     return code;
   }
   async annulerInvitation(aid, code) { delete this.etat.invitations[code]; this.sauver(); }
+
+  /* Paiement en ligne simulé : pas d'argent réel, le paiement est confirmé au bout de quelques secondes. */
+  async enregistrerClesPaiement(aid, cles) { this.etat.prive = { paiement: { ...cles, majLe: new Date().toISOString() } }; this.sauver(); }
+  async effacerClesPaiement() { delete this.etat.prive; this.sauver(); }
+  async appelServeur(nom, data) {
+    if (nom === 'initierPaiement') {
+      const id = nouvelId('y');
+      const moi = this.etat.roles?.[this.utilisateur.uid];
+      await this.ecrire(aid0(this), 'paiements', { id, membreId: data.membreId || moi?.membreId || null, montant: Math.round(data.montant), caisse: data.caisse,
+        operateur: 'en_ligne', fournisseur: 'notchpay', telephone: data.telephone || '', reference: 'dbm-demo-' + id, statut: 'en_attente',
+        creeLe: new Date().toISOString(), declarePar: this.utilisateur.uid });
+      setTimeout(() => this.confirmerDemo(id), 4000);
+      return { id, demo: true };
+    }
+    if (nom === 'verifierPaiement') { this.confirmerDemo(data.id); return { statut: this.etat.paiements?.[data.id]?.statut }; }
+    throw new Error('Fonction inconnue');
+  }
+  confirmerDemo(id) {
+    const p = this.etat.paiements?.[id];
+    if (!p || p.statut !== 'en_attente') return;
+    p.statut = 'valide'; p.mouvementId = 'mp_' + id;
+    const r = Object.values(this.etat.reunions || {}).find(x => x.statut === 'en_cours');
+    this.etat.mouvements['mp_' + id] = { id: 'mp_' + id, reunionId: r?.id || null, date: r ? r.date : new Date().toISOString().slice(0, 10), membreId: p.membreId,
+      caisse: p.caisse, montant: p.montant, sens: 'entree', nature: 'cotisation', mode: 'en_ligne', motif: 'Paiement en ligne (démonstration) réf. ' + p.reference };
+    this.sauver();
+  }
 }
+const aid0 = m => m.etat.asso?.id || 'demo';
 
 /* ─────────────────────────── Moteur Firebase ─────────────────────────── */
 
 /* SDK Firebase 10.14.1 livré avec l'application (js/vendor/firebase, licence Apache 2.0) : plus de
    téléchargement depuis www.gstatic.com au démarrage. Dans l'APK, on prend toujours la copie embarquée
    (https://localhost), même quand le reste de l'application vient de la version en ligne. */
+/* Adresse des fonctions serveur (functions/index.js, région europe-west1). */
+export const FONCTIONS = 'https://europe-west1-db-meet-2fdd1.cloudfunctions.net';
+
 const SDK = (window.Capacitor?.isNativePlatform?.() ? 'https://localhost/js/' : new URL('./', import.meta.url).href) + 'vendor/firebase/';
 
 export class MoteurFirebase {
@@ -353,4 +383,22 @@ export class MoteurFirebase {
     }
   }
   async majAssociation(aid, champs) { await this.F.updateDoc(this.F.doc(this.db, 'associations', aid), champs); }
+
+  /* — paiement en ligne — */
+  /* Clés du compte marchand Notch Pay : écrites ici, jamais relues par l'application (voir firestore.rules). */
+  async enregistrerClesPaiement(aid, cles) {
+    await this.F.setDoc(this.F.doc(this.db, 'associations', aid, 'prive', 'paiement'), { ...cles, majPar: this.utilisateur.uid, majLe: this.F.serverTimestamp() });
+  }
+  async effacerClesPaiement(aid) { await this.F.deleteDoc(this.F.doc(this.db, 'associations', aid, 'prive', 'paiement')); }
+  /* Appel d'une fonction serveur « callable » par HTTPS (protocole des Cloud Functions, jeton de connexion Firebase). */
+  async appelServeur(nom, data) {
+    const jeton = await this.auth.currentUser.getIdToken();
+    let r;
+    try {
+      r = await fetch(`${FONCTIONS}/${nom}`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + jeton }, body: JSON.stringify({ data }) });
+    } catch { throw new Error('Le service de paiement est injoignable (fonctions serveur non déployées ou pas de réseau).'); }
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok || j.error) throw new Error(j.error?.message || `Le service de paiement a répondu ${r.status}.`);
+    return j.result;
+  }
 }

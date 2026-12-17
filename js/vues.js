@@ -7,7 +7,7 @@ import {
   calculCassation, operationsCassation, REPARTITIONS, PARAMETRES_PAR_DEFAUT, echeanceParDefaut,
 } from './calculs.js';
 import { h, brut, dateFr, toast, formulaire, confirmer, options, telecharger, graphiqueBarres } from './ui.js';
-import { nouvelId } from './donnees.js';
+import { nouvelId, FONCTIONS } from './donnees.js';
 import { APPLICATION } from './config.js';
 
 export const VUES = {};
@@ -24,7 +24,7 @@ const peutEcrire = action => droit(action) && !lectureSeule();
 const STATUT_REUNION = { planifiee: ['Planifiée', ''], en_cours: ['En cours', 'direct'], cloturee: ['Clôturée', 'ok'] };
 const STATUT_RESOLUTION = { adoptee: ['Adoptée', 'ok'], en_suivi: ['En suivi', 'warn'], realisee: ['Réalisée', 'ok'], rejetee: ['Rejetée', 'danger'] };
 const CAT_RESOLUTION = { regle: 'Règle', action: 'Action à mener', sanction: 'Sanction', aide: 'Aide', autre: 'Autre' };
-const OPERATEURS = { especes: 'Espèces', mtn_momo: 'MTN Mobile Money', orange_money: 'Orange Money', virement: 'Virement' };
+const OPERATEURS = { especes: 'Espèces', mtn_momo: 'MTN Mobile Money', orange_money: 'Orange Money', virement: 'Virement', en_ligne: 'En ligne (MoMo, OM ou carte)' };
 const PRESENCES = [['present', 'P', 'Présent'], ['retard', 'R', 'En retard'], ['excuse', 'E', 'Excusé'], ['absent', 'A', 'Absent']];
 const ODJ_DEFAUT = ['Prière et chant', 'Annonces et nouvelles des familles', 'Lecture du compte rendu', 'Rappel des résolutions', 'Finances', 'Divers'];
 
@@ -807,9 +807,13 @@ VUES.paiements = () => {
   const tres = peutEcrire('paiements');
   const liste = c.paiements.filter(p => tres || p.membreId === moi || (role() === 'commissaire')).sort((a, b) => String(b.creeLe || '').localeCompare(String(a.creeLe || '')));
   const p = c.parametres;
-  const statut = { declare: ['À valider', 'warn'], valide: ['Validé', 'ok'], rejete: ['Rejeté', 'danger'] };
-  return h`<div class="entete"><div><h1>Paiements</h1><p class="petit">Payez vos cotisations par Mobile Money puis déclarez le paiement : le trésorier le valide et il s’inscrit dans la caisse.</p></div>
-    <div class="actions">${(moi || tres) && !lectureSeule() ? h`<button class="btn" data-action="declarer-paiement">+ Déclarer un paiement</button>` : ''}</div></div>
+  const statut = { declare: ['À valider', 'warn'], valide: ['Validé', 'ok'], rejete: ['Rejeté', 'danger'], en_attente: ['En cours', 'warn'], echoue: ['Échoué', 'danger'], a_verifier: ['À vérifier', 'warn'] };
+  const pel = p.paiementEnLigne || {};
+  const enLigne = !!(pel.actif && pel.configure);
+  const peutPayer = (moi || tres) && !lectureSeule();
+  return h`<div class="entete"><div><h1>Paiements</h1><p class="petit">${enLigne ? 'Payez vos cotisations en ligne (MTN MoMo, Orange Money ou carte) : le paiement s’inscrit tout seul dans la caisse. Vous pouvez aussi déclarer un paiement fait directement au numéro de l’association.' : 'Payez vos cotisations par Mobile Money puis déclarez le paiement : le trésorier le valide et il s’inscrit dans la caisse.'}</p></div>
+    <div class="actions">${peutPayer && enLigne ? h`<button class="btn" data-action="payer-en-ligne">Payer en ligne</button>` : ''}
+    ${peutPayer ? h`<button class="btn ${enLigne ? 'sec' : ''}" data-action="declarer-paiement">+ Déclarer un paiement</button>` : ''}</div></div>
   <div class="grille g2"><div class="carte"><h2>Où payer</h2>
     ${p.numeroMomo || p.numeroOM ? h`<table><tbody>
       ${p.numeroMomo ? h`<tr><td>MTN Mobile Money</td><td><b>${p.numeroMomo}</b></td></tr>` : ''}
@@ -817,12 +821,17 @@ VUES.paiements = () => {
       ${p.titulairePaiement ? h`<tr><td>Au nom de</td><td>${p.titulairePaiement}</td></tr>` : ''}</tbody></table>
       <p class="petit" style="margin-top:8px">Gardez le SMS de confirmation : sa référence vous sera demandée.</p>`
     : h`<p class="petit">Le bureau n’a pas encore indiqué de numéro Mobile Money (Paramètres).</p>`}
-  </div><div class="carte"><h2>Paiement direct dans l’application</h2><p class="petit">Le paiement automatique MTN MoMo / Orange Money est prévu mais pas encore activé : il demande un contrat marchand avec l’opérateur. En attendant, la déclaration ci-dessus garde une trace de chaque paiement.</p></div></div>
+  </div><div class="carte"><h2>Paiement en ligne${enLigne && pel.mode !== 'live' ? h` ${etiq(['Mode test', 'warn'])}` : ''}</h2>
+    ${enLigne ? h`<p>MTN Mobile Money, Orange Money ou carte bancaire. Touchez « Payer en ligne », choisissez la caisse et le montant, puis validez sur la page de paiement sécurisée (Notch Pay).</p>
+      <p class="petit" style="margin-top:6px">L’argent va directement sur le compte de l’association. Dès que le paiement est confirmé, il apparaît dans la caisse sans action du trésorier.${pel.mode !== 'live' ? ' En mode test, aucun argent réel n’est débité.' : ''}</p>`
+    : h`<p class="petit">Le paiement en ligne n’est pas encore activé pour cette association. ${droit('acces') ? h`Le président l’active dans <a href="#/parametres">Paramètres › Paiement en ligne</a>.` : 'Le bureau peut l’activer.'} En attendant, la déclaration ci-dessus garde une trace de chaque paiement.</p>`}</div></div>
   <div class="carte defile"><h2>${tres ? 'Paiements déclarés' : 'Mes paiements'}</h2>
   ${liste.length ? h`<table><thead><tr><th>Date</th><th>Membre</th><th>Caisse</th><th>Moyen</th><th>Référence</th><th class="num">Montant</th><th>Statut</th><th></th></tr></thead><tbody>
     ${liste.map(x => h`<tr><td>${dateFr(String(x.creeLe || '').slice(0, 10))}</td><td>${nomMembre(x.membreId)}</td><td>${nomCaisse(x.caisse)}</td><td>${OPERATEURS[x.operateur] || x.operateur}${x.telephone ? h`<div class="petit">${x.telephone}</div>` : ''}</td>
       <td>${x.reference}</td><td class="num">${fmt(x.montant)}</td><td>${etiq(statut[x.statut] || ['—', ''])}</td>
-      <td>${tres && x.statut === 'declare' ? h`<button class="lien" data-action="valider-paiement" data-id="${x.id}">Valider</button> · <button class="lien danger" data-action="rejeter-paiement" data-id="${x.id}">Rejeter</button>` : ''}</td></tr>`)}</tbody></table>` : h`<p class="vide">Aucun paiement déclaré.</p>`}</div>`;
+      <td>${x.statut === 'en_attente' && x.fournisseur && (tres || x.declarePar === S.utilisateur.uid) ? h`<button class="lien" data-action="verifier-paiement" data-id="${x.id}">Vérifier</button>${x.lienPaiement && x.declarePar === S.utilisateur.uid ? h` · <a class="lien" href="${x.lienPaiement}" target="_blank" rel="noopener">Reprendre</a>` : ''}` : ''}
+      ${tres && (x.statut === 'declare' || (x.fournisseur && ['en_attente', 'a_verifier'].includes(x.statut))) ? h`${x.fournisseur && x.statut === 'en_attente' ? ' · ' : ''}<button class="lien" data-action="valider-paiement" data-id="${x.id}">Valider</button> · <button class="lien danger" data-action="rejeter-paiement" data-id="${x.id}">Rejeter</button>` : ''}
+      ${x.anomalie && tres ? h`<div class="petit">${x.anomalie}</div>` : ''}</td></tr>`)}</tbody></table>` : h`<p class="vide">Aucun paiement.</p>`}</div>`;
 };
 
 Object.assign(ACTIONS, {
@@ -840,6 +849,40 @@ Object.assign(ACTIONS, {
     if (!v) return;
     await ecrire('paiements', { id: nouvelId('y'), membreId: tres ? v.membreId : moi, montant: Math.round(n(v.montant)), caisse: v.caisse, operateur: v.operateur, telephone: v.telephone, reference: v.reference.trim(), statut: 'declare', creeLe: new Date().toISOString(), declarePar: S.utilisateur.uid });
     toast('Paiement déclaré : le trésorier va le valider.');
+  },
+  async 'payer-en-ligne'() {
+    const c = ctx();
+    const moi = monRole()?.membreId;
+    const tres = peutEcrire('paiements');
+    const v = await formulaire('Payer en ligne', h`
+      ${tres ? h`<label>Pour le membre<select name="membreId" required>${membresOptions(moi, '— Choisir —')}</select></label>` : ''}
+      <div class="ligne-form"><label>Montant (${c.parametres.devise || 'FCFA'})<input name="montant" inputmode="numeric" required pattern="[0-9 ]+"></label>
+      <label>Caisse<select name="caisse">${options(c.caisses.map(x => [x.id, x.nom]), 'secours')}</select></label></div>
+      <label>Numéro Mobile Money (facultatif)<input name="telephone" type="tel" placeholder="6XX XX XX XX" value="${monRole()?.telephone || ''}"></label>
+      <p class="petit">Vous allez être dirigé vers la page de paiement sécurisée Notch Pay : choisissez MTN MoMo, Orange Money ou carte, puis confirmez sur votre téléphone. Revenez ensuite dans l’application : le paiement s’inscrit tout seul.</p>`, { valider: 'Continuer vers le paiement' });
+    if (!v) return;
+    const montant = Math.round(n(v.montant));
+    if (!(montant >= 100)) { toast('Montant minimum : 100.', 'erreur'); return; }
+    const natif = !!window.Capacitor?.isNativePlatform?.();
+    const tel = String(v.telephone || '').replace(/[^\d+]/g, '');
+    toast('Préparation du paiement…');
+    let res;
+    try {
+      res = await S.moteur.appelServeur('initierPaiement', { aid: S.aid, montant, caisse: v.caisse, telephone: tel ? (tel.length === 9 ? '+237' + tel : tel) : '',
+        membreId: tres ? v.membreId : undefined, retour: natif ? APPLICATION.pages : location.href });
+    } catch (e) { toast(e.message, 'erreur'); return; }
+    if (res?.demo) { toast('Démonstration : paiement simulé, confirmé dans quelques secondes.'); return; }
+    if (!res?.url) { toast('Le service de paiement n’a pas renvoyé de page de paiement.', 'erreur'); return; }
+    // Dans l'application Android, la page de paiement s'ouvre dans le navigateur du téléphone.
+    if (natif) { window.open(res.url, '_blank'); toast('Terminez le paiement dans le navigateur, puis revenez ici et touchez « Vérifier ».'); }
+    else location.href = res.url;
+  },
+  async 'verifier-paiement'(el) {
+    try {
+      const r = await S.moteur.appelServeur('verifierPaiement', { aid: S.aid, id: el.dataset.id });
+      const msg = { valide: 'Paiement confirmé et inscrit en caisse.', echoue: 'Le paiement a échoué ou a été annulé.', en_attente: 'Paiement pas encore confirmé par l’opérateur. Réessayez dans un instant.', a_verifier: 'Paiement reçu mais à vérifier par le trésorier.' };
+      toast(msg[r?.statut] || 'Statut : ' + (r?.statut || 'inconnu'), r?.statut === 'echoue' ? 'erreur' : undefined);
+    } catch (e) { toast(e.message, 'erreur'); }
   },
   async 'valider-paiement'(el) {
     const c = ctx();
@@ -953,6 +996,7 @@ VUES.parametres = () => {
   <div class="carte"><h2>Accès et profils</h2>
     <p>Votre profil : <b>${ROLES[role()]}</b> · <a href="#/profil">Mon profil</a></p>
     ${edA ? h`<p class="petit" style="margin-top:6px">Les invitations et les profils (Président, Secrétaire, Trésorier…) se gèrent dans <a href="#/membres">Membres</a>, colonne « Profil d’accès ».</p>` : ''}</div>
+  ${edA ? cartePaiementEnLigne(c) : ''}
   ${edA ? carteCharte(c) : ''}
   ${edP ? h`<div class="carte"><h2>Import et sauvegarde</h2>
     <p class="petit" style="margin-bottom:10px">La sauvegarde contient toutes les données de l’association (format JSON). L’import ajoute ou remplace les éléments ayant le même identifiant.</p>
@@ -960,6 +1004,28 @@ VUES.parametres = () => {
     <label style="margin-top:10px">Importer un fichier JSON<input type="file" accept="application/json,.json" data-change="importer"></label></div>` : ''}
   </div></div>`;
 };
+
+/* Paiement en ligne (Notch Pay) : chaque association branche SON compte marchand.
+   Les clés sont écrites dans un document que l'application ne peut pas relire (seul le serveur le lit). */
+function cartePaiementEnLigne(c) {
+  const pel = c.parametres.paiementEnLigne || {};
+  const webhook = `${FONCTIONS}/webhookNotchpay?aid=${encodeURIComponent(S.aid || 'demo')}`;
+  return h`<div class="carte" id="paiement-en-ligne"><h2>Paiement en ligne</h2>
+    <p class="petit">Les membres paient par MTN MoMo, Orange Money ou carte via <b>Notch Pay</b> ; l’argent arrive sur le compte Notch Pay de l’association et chaque paiement confirmé s’inscrit tout seul dans la caisse.</p>
+    <p style="margin:8px 0">État : ${pel.actif && pel.configure ? etiq([pel.mode === 'live' ? 'Activé (réel)' : 'Activé (test)', pel.mode === 'live' ? 'ok' : 'warn']) : pel.configure ? etiq(['Clés enregistrées, désactivé', '']) : etiq(['Non configuré', ''])}
+      ${pel.configure && pel.cleDebut ? h`<span class="petit"> · clé ${pel.cleDebut}…</span>` : ''}</p>
+    <form data-submit="sauver-paiement-en-ligne">
+      <label class="case"><input type="checkbox" name="actif" ${pel.actif ? brut('checked') : ''}> Proposer le paiement en ligne aux membres</label>
+      <label>Mode<select name="mode">${options([['test', 'Test (aucun argent réel)'], ['live', 'Réel']], pel.mode || 'test')}</select></label>
+      <label>Clé publique Notch Pay${pel.configure ? ' (laisser vide pour garder la clé actuelle)' : ''}<input name="cle" autocomplete="off" placeholder="pk_test.… ou pk.…"></label>
+      <label>Clé de hachage du webhook (facultatif mais recommandé)<input name="secret" type="password" autocomplete="new-password" placeholder="${pel.configure ? '•••••• (inchangée si vide)' : ''}"></label>
+      <label>Adresse du webhook à copier dans Notch Pay<input readonly value="${webhook}"></label>
+      <div class="boutons-ligne"><button class="btn">Enregistrer</button>
+        <button type="button" class="btn sec" data-action="copier" data-texte="${webhook}">Copier l’adresse du webhook</button>
+        ${pel.configure ? h`<button type="button" class="btn sec danger" data-action="effacer-paiement-en-ligne">Effacer les clés</button>` : ''}</div>
+    </form>
+    <p class="petit" style="margin-top:8px">Les clés se trouvent dans le tableau de bord Notch Pay (business.notchpay.co › Paramètres › Développeurs). Elles ne sont plus jamais affichées après l’enregistrement.</p></div>`;
+}
 
 /** Message d'invitation : lien de l'application Android + code à saisir (et lien web si l'application est en ligne). */
 export function messageInvitation(code, m, asso) {
@@ -1014,6 +1080,27 @@ Object.assign(ACTIONS, {
           deduireDettes: f.casDettes.checked, partagerInteretsRetenus: f.casPartager.checked, caisseEpargne: f.casEpargne.value, caisseInterets: f.casInterets.value } },
     });
     toast('Paramètres enregistrés.');
+  },
+  async 'sauver-paiement-en-ligne'(f) {
+    const c = ctx();
+    const pel = c.parametres.paiementEnLigne || {};
+    const cle = f.cle.value.trim(), secret = f.secret.value.trim(), mode = f.mode.value === 'live' ? 'live' : 'test';
+    if (cle && !/^pk(_test)?[._A-Za-z0-9-]+$/.test(cle)) { toast('La clé publique Notch Pay commence par « pk_test. » (test) ou « pk. » (réel).', 'erreur'); return; }
+    if (cle && (mode === 'test') !== cle.startsWith('pk_test')) { toast(mode === 'test' ? 'En mode test, utilisez la clé « pk_test.… ».' : 'En mode réel, utilisez la clé « pk.… » (pas pk_test).', 'erreur'); return; }
+    if (secret && !cle) { toast('Pour changer la clé du webhook, saisissez aussi la clé publique.', 'erreur'); return; }
+    if (!cle && pel.configure && mode !== (pel.mode || 'test')) { toast('Pour changer de mode, saisissez la clé publique correspondante.', 'erreur'); return; }
+    if (f.actif.checked && !cle && !pel.configure) { toast('Saisissez d’abord la clé publique Notch Pay.', 'erreur'); return; }
+    if (cle) await S.moteur.enregistrerClesPaiement(S.aid, { clePublique: cle, mode, ...(secret ? { secretWebhook: secret } : {}) });
+    await S.moteur.majAssociation(S.aid, { parametres: { ...c.parametres, paiementEnLigne: {
+      actif: f.actif.checked, mode, configure: !!(cle || pel.configure), cleDebut: cle ? cle.slice(0, cle.indexOf('.') + 5) : (pel.cleDebut || ''), majLe: new Date().toISOString() } } });
+    toast(f.actif.checked ? 'Paiement en ligne activé.' : 'Réglages du paiement en ligne enregistrés.');
+  },
+  async 'effacer-paiement-en-ligne'() {
+    if (!(await confirmer('Effacer les clés Notch Pay', 'Le paiement en ligne sera désactivé. Les paiements déjà faits restent dans l’historique.', 'Effacer'))) return;
+    const c = ctx();
+    await S.moteur.effacerClesPaiement(S.aid);
+    await S.moteur.majAssociation(S.aid, { parametres: { ...c.parametres, paiementEnLigne: { actif: false, mode: 'test', configure: false, cleDebut: '' } } });
+    toast('Clés effacées, paiement en ligne désactivé.');
   },
   async 'ajouter-caisse'() {
     const v = await formulaire('Nouvelle caisse', h`<label>Nom<input name="nom" required></label><label class="case"><input type="checkbox" name="jour"> Dépensée le jour même (comme le plat)</label>`);

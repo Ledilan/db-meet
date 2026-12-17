@@ -2,7 +2,7 @@
 # Aucun script en ligne : script-src reste strict. Quelques attributs style="" de mise en page
 # exigent 'unsafe-inline' pour les styles uniquement (sans risque d'exécution de code).
 /*
-  Content-Security-Policy: default-src 'self'; script-src 'self' https://www.gstatic.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://raw.githubusercontent.com https://*.googleapis.com https://www.gstatic.com https://*.firebaseapp.com; frame-src https://*.firebaseapp.com; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; manifest-src 'self'; worker-src 'self'; upgrade-insecure-requests
+  Content-Security-Policy: default-src 'self'; script-src 'self' https://www.gstatic.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://raw.githubusercontent.com https://*.googleapis.com https://www.gstatic.com https://*.firebaseapp.com https://europe-west1-db-meet-2fdd1.cloudfunctions.net; frame-src https://*.firebaseapp.com; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; manifest-src 'self'; worker-src 'self'; upgrade-insecure-requests
   X-Robots-Tag: noindex, nofollow, noarchive, nosnippet, noimageindex
   Strict-Transport-Security: max-age=31536000; includeSubDomains
   X-Content-Type-Options: nosniff

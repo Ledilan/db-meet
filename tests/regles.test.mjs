@@ -201,3 +201,23 @@ test('console d’administration : réservée aux administrateurs, journal inalt
   await assertFails(deleteDoc(doc(adm, 'journalAdmin', 'j1')));
   await assertFails(getDocs(collection(mem, 'journalAdmin')));
 });
+
+test('paiement en ligne : clés illisibles, paiements confirmés par le serveur seulement', async () => {
+  const cle = { clePublique: 'pk_test.abc123', secretWebhook: 'chut', mode: 'test' };
+  // clés Notch Pay : écrites par le président, lues par personne côté application
+  await assertSucceeds(setDoc(doc(db('pres'), 'associations', A, 'prive', 'paiement'), cle));
+  await assertFails(setDoc(doc(db('tres'), 'associations', A, 'prive', 'paiement'), cle));
+  await assertFails(getDoc(doc(db('pres'), 'associations', A, 'prive', 'paiement')));
+  await assertFails(getDoc(doc(db('admin'), 'associations', A, 'prive', 'paiement')));
+  await assertFails(setDoc(doc(db('pres'), 'associations', A, 'prive', 'autre'), cle));
+  await assertFails(setDoc(doc(db('pres'), 'associations', A, 'prive', 'paiement'), { ...cle, clePublique: 'sk_secret' }));
+  // personne ne fabrique un paiement en ligne depuis l'application
+  const enLigne = { membreId: 'm4', montant: 5000, statut: 'en_attente', declarePar: 'mem', caisse: 'secours', fournisseur: 'notchpay' };
+  await assertFails(setDoc(doc(db('mem'), 'associations', A, 'paiements', 'e1'), enLigne));
+  await assertFails(setDoc(doc(db('tres'), 'associations', A, 'paiements', 'e1'), { ...enLigne, statut: 'valide' }));
+  await env.withSecurityRulesDisabled(c => setDoc(doc(c.firestore(), 'associations', A, 'paiements', 'e2'), enLigne));
+  // le trésorier peut trancher un paiement resté en attente, mais pas réécrire le montant ni le supprimer
+  await assertFails(updateDoc(doc(db('tres'), 'associations', A, 'paiements', 'e2'), { statut: 'valide', montant: 1 }));
+  await assertFails(deleteDoc(doc(db('tres'), 'associations', A, 'paiements', 'e2')));
+  await assertSucceeds(updateDoc(doc(db('tres'), 'associations', A, 'paiements', 'e2'), { statut: 'rejete', validePar: 'tres' }));
+});

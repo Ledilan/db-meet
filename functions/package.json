@@ -1,0 +1,12 @@
+{
+  "name": "db-meet-functions",
+  "private": true,
+  "description": "db_meet — fonctions serveur (paiement en ligne Notch Pay). Déploiement : firebase deploy --only functions",
+  "main": "index.js",
+  "engines": { "node": "20" },
+  "scripts": { "test": "node --test test/*.test.js" },
+  "dependencies": {
+    "firebase-admin": "^12.6.0",
+    "firebase-functions": "^6.1.0"
+  }
+}

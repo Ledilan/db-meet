@@ -221,7 +221,7 @@ service cloud.firestore {
       match /paiements/{id} {
         allow read: if lecture(aid);
         // Un membre déclare SES paiements ; le trésorier les valide ou les rejette.
-        allow create: if (ecrit(aid, ['president', 'tresorier']) && signe())
+        allow create: if (ecrit(aid, ['president', 'tresorier']) && signe() && request.resource.data.get('fournisseur', null) == null)
           || (estMembre(aid) && active(aid) && signe() && montantValide()
               && request.resource.data.statut == 'declare'
               && request.resource.data.declarePar == moi()
@@ -229,8 +229,29 @@ service cloud.firestore {
               && request.resource.data.membreId == get(roleDoc(aid)).data.membreId
               && request.resource.data.montant is number
               && request.resource.data.montant > 0);
-        allow update: if ecrit(aid, ['president', 'tresorier']) && signe();
-        allow delete: if ecrit(aid, ['president', 'tresorier']);
+        // Les paiements en ligne (champ « fournisseur ») sont créés et confirmés par le serveur seulement ;
+        // le trésorier peut seulement trancher un paiement en ligne resté en attente ou à vérifier.
+        allow update: if ecrit(aid, ['president', 'tresorier']) && signe()
+          && (resource.data.get('fournisseur', null) == null
+              ? request.resource.data.get('fournisseur', null) == null
+              : (resource.data.statut in ['en_attente', 'a_verifier']
+                 && request.resource.data.statut in ['valide', 'rejete']
+                 && modifie().hasOnly(['statut', 'validePar', 'mouvementId', 'majPar', 'majLe'])));
+        allow delete: if ecrit(aid, ['president', 'tresorier']) && resource.data.get('fournisseur', null) == null;
+      }
+
+      /* ── réglages privés (clés du compte marchand Notch Pay) ──
+         Jamais lisibles depuis l'application : seules les fonctions serveur les lisent.
+         Le président les écrit (ou les remplace) et peut les effacer. */
+      match /prive/{doc} {
+        allow read: if false;
+        allow create, update: if doc == 'paiement' && ecrit(aid, ['president']) && signe()
+          && request.resource.data.keys().hasOnly(['clePublique', 'secretWebhook', 'mode', 'majPar', 'majLe'])
+          && request.resource.data.clePublique is string && request.resource.data.clePublique.size() <= 200
+          && request.resource.data.clePublique.matches('^pk(_test)?[._A-Za-z0-9-]+$')
+          && (!('secretWebhook' in request.resource.data) || (request.resource.data.secretWebhook is string && request.resource.data.secretWebhook.size() <= 200))
+          && request.resource.data.get('mode', 'test') in ['test', 'live'];
+        allow delete: if ecrit(aid, ['president']);
       }
     }
 
