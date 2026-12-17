@@ -176,3 +176,28 @@ test('sécurité : pas d’usurpation de signature, liens de remarque internes, 
   await assertSucceeds(setDoc(doc(db('tres'), 'associations', A, 'mouvements', 'g3'), { ...mvt, majPar: 'tres' }));
   await assertFails(setDoc(doc(db('mem'), 'associations', A, 'paiements', 'y9'), { statut: 'declare', declarePar: 'mem', membreId: 'm4', montant: 5e9 }));
 });
+
+test('console d’administration : réservée aux administrateurs, journal inaltérable', async () => {
+  const adm = db('admin'), mem = db('mem');
+  // statut et abonnement : l'administrateur seulement, et rien d'autre
+  await assertSucceeds(updateDoc(doc(adm, 'associations', A), { offre: { plan: 'pro', fin: '2027-12-31' }, noteAdmin: 'ok' }));
+  await assertFails(updateDoc(doc(adm, 'associations', A), { nom: 'Piraté' }));
+  await assertFails(updateDoc(doc(db('pres'), 'associations', A), { offre: { plan: 'pro' } }));
+  // annonces
+  await assertSucceeds(setDoc(doc(adm, 'annonces', 'n1'), { titre: 'Info', texte: 'Maintenance', niveau: 'info', par: 'admin' }));
+  await assertFails(setDoc(doc(mem, 'annonces', 'n2'), { titre: 'Faux', texte: 'x', niveau: 'info', par: 'mem' }));
+  await assertSucceeds(getDoc(doc(mem, 'annonces', 'n1')));
+  // configuration des offres
+  await assertSucceeds(setDoc(doc(adm, 'plateforme', 'config'), { offres: [], majPar: 'admin' }));
+  await assertFails(setDoc(doc(mem, 'plateforme', 'config'), { offres: [] }));
+  // administrateurs : ajout par un admin, pas d'auto-retrait, pas d'auto-promotion
+  await assertFails(setDoc(doc(mem, 'plateforme', 'admins', 'liste', 'mem'), { nom: 'Moi', par: 'mem' }));
+  await assertSucceeds(setDoc(doc(adm, 'plateforme', 'admins', 'liste', 'sec'), { nom: 'Secrétaire', par: 'admin' }));
+  await assertFails(deleteDoc(doc(adm, 'plateforme', 'admins', 'liste', 'admin')));
+  await assertSucceeds(deleteDoc(doc(adm, 'plateforme', 'admins', 'liste', 'sec')));
+  // journal : ajout seulement
+  await assertSucceeds(setDoc(doc(adm, 'journalAdmin', 'j1'), { action: 'Test', par: 'admin', le: 'x' }));
+  await assertFails(updateDoc(doc(adm, 'journalAdmin', 'j1'), { action: 'Modifié' }));
+  await assertFails(deleteDoc(doc(adm, 'journalAdmin', 'j1')));
+  await assertFails(getDocs(collection(mem, 'journalAdmin')));
+});

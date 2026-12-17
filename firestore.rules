@@ -58,10 +58,38 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    /* ── administrateurs de la plateforme (créés à la main dans la console) ── */
+    /* ── administrateurs de la plateforme ──
+       Le PREMIER se crée à la main dans la console Firebase (document plateforme/admins/liste/{son uid}).
+       Ensuite, un administrateur peut en ajouter d'autres, ou en retirer, mais jamais se retirer lui-même. */
     match /plateforme/admins/liste/{uid} {
-      allow read: if connecte() && uid == moi();
-      allow write: if false;
+      allow read: if (connecte() && uid == moi()) || adminPlateforme();
+      allow create: if adminPlateforme() && request.resource.data.par == moi() && texteCourt('nom', 120);
+      allow update: if false;
+      allow delete: if adminPlateforme() && uid != moi();
+    }
+
+    /* ── configuration de la plateforme (offres d'abonnement) : lisible par tout compte connecté ── */
+    match /plateforme/config {
+      allow read: if connecte();
+      allow write: if adminPlateforme() && signe();
+    }
+
+    /* ── annonces de la plateforme, affichées à tous les utilisateurs ── */
+    match /annonces/{id} {
+      allow read: if connecte();
+      allow create: if adminPlateforme() && request.resource.data.par == moi()
+        && request.resource.data.texte is string && request.resource.data.texte.size() > 0 && request.resource.data.texte.size() <= 1000
+        && texteCourt('titre', 120) && request.resource.data.niveau in ['info', 'important'];
+      allow update: if false;
+      allow delete: if adminPlateforme();
+    }
+
+    /* ── journal des actions d'administration : on ajoute, on ne modifie ni n'efface jamais ── */
+    match /journalAdmin/{id} {
+      allow read: if adminPlateforme();
+      allow create: if adminPlateforme() && request.resource.data.par == moi()
+        && request.resource.data.action is string && request.resource.data.action.size() <= 60;
+      allow update, delete: if false;
     }
 
     match /associations/{aid} {
@@ -76,7 +104,10 @@ service cloud.firestore {
       allow update: if (ecrit(aid, ['president']) && modifie().hasOnly(['nom', 'parametres', 'caisses', 'charte'])
                       && (!('charte' in request.resource.data) || !('logo' in request.resource.data.charte)
                           || (request.resource.data.charte.logo is string && request.resource.data.charte.logo.size() < 300000)))
-                    || (adminPlateforme() && modifie().hasOnly(['statut']));
+                    // l'administrateur de la plateforme gère le statut et l'abonnement, rien d'autre
+                    || (adminPlateforme() && modifie().hasOnly(['statut', 'offre', 'noteAdmin'])
+                        && request.resource.data.get('statut', 'active') in ['active', 'suspendue']
+                        && (!('noteAdmin' in request.resource.data) || (request.resource.data.noteAdmin is string && request.resource.data.noteAdmin.size() <= 1000)));
       allow delete: if false;
 
       /* ── accès et profils ── */

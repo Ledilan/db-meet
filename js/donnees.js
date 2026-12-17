@@ -70,7 +70,53 @@ export class MoteurDemo {
   }
   async deconnecter() { location.hash = ''; location.reload(); }
   async mesAssociations() { return [{ id: this.etat.asso.id, nom: this.etat.asso.nom }]; }
-  async estAdminPlateforme() { return false; }
+  /* Console d'administration : en démonstration, on simule une petite plateforme. */
+  async estAdminPlateforme() { return true; }
+  plateforme() {
+    const e = this.etat;
+    if (!e.plateforme) {
+      const j = n => new Date(Date.now() - n * 864e5).toISOString();
+      e.plateforme = {
+        assos: {
+          demo: { id: 'demo', nom: e.asso.nom, statut: 'active', creeLe: j(120), offre: { plan: 'essai', fin: j(-20).slice(0, 10) } },
+          a2: { id: 'a2', nom: 'Tontine des Bamiléké de Bonamoussadi', statut: 'active', creeLe: j(60), offre: { plan: 'pro', fin: j(-200).slice(0, 10) } },
+          a3: { id: 'a3', nom: 'Association des anciens du lycée Joss', statut: 'suspendue', creeLe: j(30), offre: { plan: 'gratuit' }, noteAdmin: 'Impayé' },
+          a4: { id: 'a4', nom: 'Njangi des femmes de Bépanda', statut: 'active', creeLe: j(4), offre: { plan: 'essai', fin: j(-26).slice(0, 10) } },
+        },
+        stats: { demo: null, a2: { membres: 42, comptes: 18, reunions: 11, presidents: [{ nom: 'Mme Ngo', email: 'ngo@exemple.cm' }] },
+          a3: { membres: 15, comptes: 3, reunions: 2, presidents: [{ nom: 'M. Tchinda', email: 'tchinda@exemple.cm' }] },
+          a4: { membres: 9, comptes: 2, reunions: 0, presidents: [{ nom: 'Mme Ebodé', email: 'ebode@exemple.cm' }] } },
+        config: null, annonces: {}, admins: { [this.utilisateur.uid]: { id: this.utilisateur.uid, nom: 'Vous (démonstration)', ajouteLe: j(200) } }, journal: [],
+      };
+    }
+    return e.plateforme;
+  }
+  async toutesAssociations() { const p = this.plateforme(); p.assos.demo = { ...p.assos.demo, nom: this.etat.asso.nom, statut: this.etat.asso.statut || 'active' }; return Object.values(p.assos); }
+  async statsAssociation(aid) {
+    const p = this.plateforme();
+    if (aid === 'demo') {
+      const e = this.etat;
+      return { membres: Object.keys(e.membres || {}).length, comptes: Object.keys(e.roles || {}).length, reunions: Object.keys(e.reunions || {}).length,
+        presidents: Object.values(e.roles || {}).filter(r => r.role === 'president').map(r => ({ nom: r.nom, email: 'demo@exemple.cm' })) };
+    }
+    return p.stats[aid] || { membres: 0, comptes: 0, reunions: 0, presidents: [] };
+  }
+  async majAssociationAdmin(aid, champs) {
+    const p = this.plateforme();
+    p.assos[aid] = { ...p.assos[aid], ...champs };
+    if (aid === 'demo' && champs.statut) this.etat.asso.statut = champs.statut;
+    this.sauver();
+  }
+  async lireConfig() { return this.plateforme().config; }
+  async ecrireConfig(cfg) { this.plateforme().config = cfg; this.sauver(); }
+  async annonces() { return Object.values(this.etat.plateforme?.annonces || {}).sort((a, b) => String(b.creeLe).localeCompare(String(a.creeLe))); }
+  async creerAnnonce(a) { const id = nouvelId('n'); this.plateforme().annonces[id] = { ...a, id, creeLe: new Date().toISOString(), par: this.utilisateur.uid }; this.sauver(); return id; }
+  async supprimerAnnonce(id) { delete this.plateforme().annonces[id]; this.sauver(); }
+  async admins() { return Object.values(this.plateforme().admins); }
+  async ajouterAdmin(uid, nom) { this.plateforme().admins[uid] = { id: uid, nom, ajouteLe: new Date().toISOString(), par: this.utilisateur.uid }; this.sauver(); }
+  async retirerAdmin(uid) { delete this.plateforme().admins[uid]; this.sauver(); }
+  async journal() { return this.plateforme().journal.slice(-100).reverse(); }
+  async noterJournal(action, cible, detail) { this.plateforme().journal.push({ id: nouvelId('j'), action, cible, detail: detail || '', par: this.utilisateur.uid, parNom: 'Vous', le: new Date().toISOString() }); this.sauver(); }
 
   ouvrir(aid, cb) {
     this.ecouteurs.add(cb);
@@ -165,7 +211,48 @@ export class MoteurFirebase {
   }
   async toutesAssociations() {
     const s = await this.F.getDocs(this.F.collection(this.db, 'associations'));
+    return s.docs.map(d => { const v = d.data(); return { id: d.id, nom: v.nom, statut: v.statut, creeLe: v.creeLe?.toDate?.().toISOString() || null, offre: v.offre || null, noteAdmin: v.noteAdmin || '' }; });
+  }
+
+  /* ── Console d'administration (réservée aux administrateurs de la plateforme, voir firestore.rules) ──
+     On compte sans télécharger les données des associations (requêtes d'agrégation). */
+  async statsAssociation(aid) {
+    const F = this.F, col = c => F.collection(this.db, 'associations', aid, c);
+    const compte = async c => { try { return (await F.getCountFromServer(col(c))).data().count; } catch { return null; } };
+    const [membres, comptes, reunions, pres] = await Promise.all([compte('membres'), compte('roles'), compte('reunions'),
+      F.getDocs(F.query(col('roles'), F.where('role', '==', 'president'))).catch(() => null)]);
+    return { membres, comptes, reunions, presidents: pres ? pres.docs.map(d => ({ nom: d.data().nom || '', email: d.data().email || '' })) : [] };
+  }
+  async majAssociationAdmin(aid, champs) { await this.F.updateDoc(this.F.doc(this.db, 'associations', aid), champs); }
+  async lireConfig() { const s = await this.F.getDoc(this.F.doc(this.db, 'plateforme', 'config')); return s.exists() ? s.data() : null; }
+  async ecrireConfig(cfg) { await this.F.setDoc(this.F.doc(this.db, 'plateforme', 'config'), { ...cfg, majPar: this.utilisateur.uid, majLe: this.F.serverTimestamp() }); }
+  async annonces() {
+    const F = this.F;
+    const s = await F.getDocs(F.query(F.collection(this.db, 'annonces'), F.orderBy('creeLe', 'desc'), F.limit(20)));
     return s.docs.map(d => ({ id: d.id, ...d.data() }));
+  }
+  async creerAnnonce(a) {
+    const r = await this.F.addDoc(this.F.collection(this.db, 'annonces'), { ...a, creeLe: new Date().toISOString(), par: this.utilisateur.uid });
+    return r.id;
+  }
+  async supprimerAnnonce(id) { await this.F.deleteDoc(this.F.doc(this.db, 'annonces', id)); }
+  async admins() {
+    const s = await this.F.getDocs(this.F.collection(this.db, 'plateforme', 'admins', 'liste'));
+    return s.docs.map(d => ({ id: d.id, ...d.data() }));
+  }
+  async ajouterAdmin(uid, nom) {
+    await this.F.setDoc(this.F.doc(this.db, 'plateforme', 'admins', 'liste', uid), { nom, ajouteLe: new Date().toISOString(), par: this.utilisateur.uid });
+  }
+  async retirerAdmin(uid) { await this.F.deleteDoc(this.F.doc(this.db, 'plateforme', 'admins', 'liste', uid)); }
+  async journal() {
+    const F = this.F;
+    const s = await F.getDocs(F.query(F.collection(this.db, 'journalAdmin'), F.orderBy('le', 'desc'), F.limit(100)));
+    return s.docs.map(d => ({ id: d.id, ...d.data() }));
+  }
+  async noterJournal(action, cible, detail) {
+    await this.F.addDoc(this.F.collection(this.db, 'journalAdmin'), {
+      action, cible, detail: String(detail || '').slice(0, 500), par: this.utilisateur.uid, parNom: this.utilisateur.nom || this.utilisateur.email || '', le: new Date().toISOString(),
+    });
   }
 
   /* Crée une association : le créateur en devient président(e). */

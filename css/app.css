@@ -385,6 +385,26 @@ details.groupe[open]>summary{border-bottom:1px solid var(--ligne)}
 details.groupe table{margin:0}
 .groupe-lien{padding:6px 12px 10px;text-align:right}
 
+/* ── Console d'administration de la plateforme ── */
+#console{min-height:100vh;display:flex;flex-direction:column;background:var(--fond)}
+.console-haut{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:calc(10px + env(safe-area-inset-top)) 18px 10px;background:#14163A;color:#fff}
+.console-marque{display:flex;align-items:center;gap:10px;color:#fff}
+.console-marque:hover{text-decoration:none}
+.console-marque img{width:34px;height:34px}
+.console-marque b{display:block;font-size:16px}
+.console-marque small{display:block;color:#AEB4E8;font-size:12px}
+.console-actions{display:flex;gap:8px}
+.console-nav{display:flex;gap:4px;overflow-x:auto;padding:0 12px;background:#1C1F4D}
+.console-nav a{display:flex;align-items:center;gap:6px;padding:11px 14px;color:#C6CCF2;font-weight:600;font-size:14px;white-space:nowrap;border-bottom:3px solid transparent}
+.console-nav a.on{color:#fff;border-bottom-color:var(--corail)}
+.console-nav a:hover{text-decoration:none;color:#fff}
+.console-main{flex:1;width:100%;max-width:1200px;margin:0 auto;padding:18px}
+.annonce-admin{border-left:4px solid var(--indigo);padding:8px 12px;margin-bottom:10px;background:var(--fond);border-radius:8px}
+.annonce-admin.important{border-left-color:var(--warn)}
+.bandeau.annonce{display:flex;gap:8px;align-items:flex-start}
+.bandeau.annonce .lien{margin-left:auto}
+@media (max-width:720px){.console-main{padding:12px}.console-marque small{display:none}}
+
 @media print{
   #haut,#pied-page,.entete .actions,.onglets,.pas-imprime,#toast,.bandeau{display:none!important}
   main{margin:0;padding:0;max-width:none}

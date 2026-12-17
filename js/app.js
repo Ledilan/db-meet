@@ -7,6 +7,7 @@ import { h, brut, esc, toast } from './ui.js';
 import { VUES, ACTIONS, COULEUR, LOGO } from './vues.js';
 import './statistiques.js';
 import { notificationsDiscussion, barreRemarques, bulleChat } from './discussion.js';
+import { ecranConsole, etatAbonnement, chargerAnnonces, bandeauAnnonces, notificationsAnnonces } from './admin.js';
 import { signalerAuSysteme, preparer as preparerNotifsOS, etatAutorisation, demanderAutorisation } from './notif-os.js';
 
 /* ───────────── état global ───────────── */
@@ -74,7 +75,7 @@ async function demarrer() {
     await S.moteur.demarrer(async u => {
       S.utilisateur = u;
       if (S.moteur.mode === 'demo') { S.aid = 'demo'; }
-      if (u) S.admin = await S.moteur.estAdminPlateforme();
+      if (u) { S.admin = await S.moteur.estAdminPlateforme(); chargerAnnonces().then(() => S.d && planifierRendu()); }
       if (u && S.codeEnAttente && S.moteur.mode === 'firebase') {
         const code = S.codeEnAttente; S.codeEnAttente = null;
         try { S.aid = await S.moteur.rejoindre(code); localStorage.setItem('dbmeet-asso', S.aid); toast('Bienvenue dans l’association !'); }
@@ -144,7 +145,7 @@ export function rendre() {
   if (!S.moteur) { racine.innerHTML = ecranConnexion().s; return; }
   if (!S.utilisateur) { racine.innerHTML = ecranConnexion().s; return; }
   if (vue === 'maj') { history.replaceState(null, '', '#/tableau'); location.reload(); return; }
-  if (vue === 'admin' && S.admin) { racine.innerHTML = ecranAdmin().s; chargerAdmin(); return; }
+  if (vue === 'admin' && S.admin) { racine.innerHTML = ecranConsole(...params).s; return; }
   if (S.codeEnAttente && S.moteur.mode === 'firebase') {
     const code = S.codeEnAttente; S.codeEnAttente = null;
     S.moteur.rejoindre(code).then(aid => { toast('Bienvenue dans l’association !'); location.hash = '#/'; ouvrirAssociation(aid); })
@@ -232,6 +233,7 @@ export function notifications() {
     const n = c.invitations.filter(i => !i.utilisePar).length;
     if (n) l.push({ cle: 'inv-' + n, ic: '✉', texte: `${n} invitation(s) pas encore utilisée(s)`, lien: '#/membres' });
   }
+  l.push(...notificationsAnnonces());
   l.push(...notificationsDiscussion());
   for (const r of c.resolutions.filter(r => r.statut === 'en_suivi').slice(0, 3)) l.push({ cle: 'res-' + r.id, ic: '✓', texte: 'À suivre : ' + r.texte, lien: '#/resolutions' });
   return l;
@@ -281,7 +283,7 @@ function gabarit(vue, contenu) {
             <div class="deroulant-titre">${nom}<div class="petit">${S.utilisateur.email || ''} · ${ROLES[role()] || role()}</div></div>
             <a href="#/profil">◉&nbsp; Mon profil</a>
             ${monRole()?.membreId ? h`<a href="#/membre/${monRole().membreId}">¤&nbsp; Mon compte (cotisations, prêts)</a>` : ''}
-            ${S.admin ? h`<a href="#/admin">★&nbsp; Plateforme</a>` : ''}
+            ${S.admin ? h`<a href="#/admin">★&nbsp; Console d’administration</a>` : ''}
             ${demo ? h`<label style="padding:8px 14px;margin:0">Voir comme<select data-change="profil-demo">${Object.entries(ROLES).map(([k, t]) => h`<option value="${k}" ${k === role() ? brut('selected') : ''}>${t}</option>`)}</select></label>` : ''}
             <a href="#" data-action="changer-asso">⇆&nbsp; Changer d’association</a>
             <a href="#" data-action="deconnexion" class="danger">⏻&nbsp; ${demo ? 'Quitter la démo' : 'Déconnexion'}</a>
@@ -297,6 +299,8 @@ function gabarit(vue, contenu) {
     ${c.asso.statut === 'suspendue' ? h`<div class="bandeau warn">Cette association est suspendue par l’administrateur de la plateforme : les données sont en lecture seule.</div>` : ''}
     ${enDirect && vue !== 'reunion' ? h`<div class="bandeau direct pas-imprime"><span class="point-direct"></span>Réunion en cours (${enDirect.hote || 'hôte non précisé'}). <a href="#/reunion/${enDirect.id}">Rejoindre</a>${enDirect.visio ? h` · <a href="${lienSur(enDirect.visio)}" target="_blank" rel="noopener">Visioconférence</a>` : ''}</div>` : ''}
     <div class="imprime-seul entete-impression">${id.logo ? h`<img src="${id.logo}" alt="">` : ''}<div><b>${c.asso.charte?.nomComplet || c.asso.nom}</b>${c.asso.charte?.devise ? h`<div class="petit">${c.asso.charte.devise}</div>` : ''}</div></div>
+    ${bandeauAnnonces()}
+    ${role() === 'president' && c.asso.offre && ['expire', 'bientot'].includes(etatAbonnement(c.asso).cle) ? h`<div class="bandeau warn pas-imprime">Abonnement db_meet : ${etatAbonnement(c.asso).texte.toLowerCase()}. Contactez D&amp;B Informatique pour le renouveler.</div>` : ''}
     ${contenu}
     ${barreRemarques(vue)}
   </main>
@@ -418,7 +422,7 @@ function ecranAssociations() {
     <form data-submit="rejoindre" class="ligne-form"><label style="margin:0">Code d’invitation<input name="code" required autocomplete="off"></label><button class="btn" style="width:auto">Rejoindre</button></form>
     <div class="separateur">ou</div>
     <button class="btn sec" data-action="creer-asso">Créer une nouvelle association</button>
-    ${S.admin ? h`<p style="margin-top:12px;text-align:center"><a href="#/admin">Administration de la plateforme</a></p>` : ''}
+    ${S.admin ? h`<p style="margin-top:12px;text-align:center"><a href="#/admin">Console d’administration de la plateforme</a></p>` : ''}
     <p style="margin-top:14px;text-align:center"><button class="lien" data-action="deconnexion">Déconnexion</button></p>
   </div></div>`;
 }
@@ -436,34 +440,14 @@ async function chargerAssociations() {
 }
 
 /* ───────────── administration de la plateforme ───────────── */
-let toutesAssos = null;
-function ecranAdmin() {
-  return h`<div class="accueil" style="align-items:flex-start"><div class="boite" style="max-width:820px">${marque('Administration de la plateforme')}
-    <p style="margin-bottom:12px"><a href="#/">‹ Retour</a></p>
-    <div class="defile" id="admin-liste">${toutesAssos ? tableAdmin() : h`<p class="petit">Chargement…</p>`}</div></div></div>`;
-}
-function tableAdmin() {
-  return h`<table><thead><tr><th>Association</th><th>Statut</th><th>Créée le</th><th></th></tr></thead><tbody>
-  ${toutesAssos.map(a => h`<tr><td><b>${a.nom}</b><div class="petit">${a.id}</div></td>
-    <td><span class="etiq ${a.statut === 'active' ? 'ok' : 'warn'}">${a.statut || 'active'}</span></td>
-    <td>${a.creeLe?.toDate ? a.creeLe.toDate().toLocaleDateString('fr-FR') : '—'}</td>
-    <td><button class="btn petit sec" data-action="admin-statut" data-id="${a.id}" data-statut="${a.statut === 'suspendue' ? 'active' : 'suspendue'}">${a.statut === 'suspendue' ? 'Réactiver' : 'Suspendre'}</button></td></tr>`)}
-  </tbody></table>`;
-}
-async function chargerAdmin() {
-  try {
-    toutesAssos = await S.moteur.toutesAssociations();
-    const el = document.getElementById('admin-liste');
-    if (el) el.innerHTML = tableAdmin().s;
-  } catch (e) { toast(e.message, true); }
-}
-
 /* ───────────── actions communes ───────────── */
 Object.assign(ACTIONS, {
   async demo() {
     localStorage.setItem('dbmeet-mode', 'demo');
     S.moteur = new MoteurDemo();
     await S.moteur.demarrer(u => { S.utilisateur = u; S.aid = 'demo'; });
+    S.admin = await S.moteur.estAdminPlateforme();
+    await chargerAnnonces();
     location.hash = '#/tableau';
     ouvrirAssociation('demo');
   },
@@ -500,12 +484,6 @@ Object.assign(ACTIONS, {
     const email = document.querySelector('input[name=email]')?.value;
     if (!email) { toast('Saisissez d’abord votre adresse e-mail.', true); return; }
     try { await S.moteur.motDePasseOublie(email); toast('Un e-mail de réinitialisation a été envoyé.'); } catch (e) { toast(traduireErreur(e), true); }
-  },
-  async 'admin-statut'(el) {
-    try {
-      await S.moteur.F.updateDoc(S.moteur.F.doc(S.moteur.db, 'associations', el.dataset.id), { statut: el.dataset.statut });
-      toast('Statut mis à jour.'); chargerAdmin();
-    } catch (e) { toast(e.message, true); }
   },
   async 'activer-notifs-os'() {
     toast((await demanderAutorisation()) ? 'Notifications activées sur cet appareil.' : 'Notifications refusées : vous pouvez les autoriser dans les réglages.', false);

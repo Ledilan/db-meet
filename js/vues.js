@@ -1170,6 +1170,7 @@ Object.assign(ACTIONS, {
 });
 
 /* ═══════════════════════════ MON PROFIL ═══════════════════════════ */
+ACTIONS['copier-uid'] = el => { el.select(); navigator.clipboard?.writeText(el.value).then(() => toast('Identifiant copié.')).catch(() => {}); };
 VUES.profil = () => {
   const c = ctx();
   const r = c.roles.find(x => x.id === S.utilisateur.uid) || {};
@@ -1179,6 +1180,7 @@ VUES.profil = () => {
   <div class="grille g2"><div class="carte"><h2>Mes informations</h2>
     <form data-submit="sauver-profil">
       <label>Adresse e-mail<input value="${S.utilisateur.email || ''}" disabled></label>
+      <label>Identifiant de compte <span class="petit">(à donner à l’administrateur de la plateforme si besoin)</span><input value="${S.utilisateur.uid}" readonly data-action="copier-uid"></label>
       <label>Nom affiché<input name="nom" value="${r.nom && r.nom !== r.email ? r.nom : ''}" placeholder="Ex. Claude Dilangué" maxlength="80"></label>
       <label>Téléphone<input name="telephone" inputmode="tel" value="${r.telephone || ''}" maxlength="30"></label>
       ${president ? h`<label>Ma fiche de membre<select name="membreId">${membresOptions(r.membreId, '— Aucune —')}</select></label>`
