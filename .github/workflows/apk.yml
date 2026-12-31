@@ -126,6 +126,16 @@ jobs:
           cat >> app/build.gradle <<'GRADLE'
 
           android {
+              // Chemin explicite : sur les machines GitHub, Gradle cherche sinon la clé dans un autre dossier,
+              // n'y trouve rien et en crée une nouvelle à chaque construction.
+              signingConfigs {
+                  debug {
+                      storeFile file("${System.getProperty('user.home')}/.android/debug.keystore")
+                      storePassword 'android'
+                      keyAlias 'androiddebugkey'
+                      keyPassword 'android'
+                  }
+              }
               buildTypes {
                   release {
                       signingConfig signingConfigs.debug
@@ -135,6 +145,15 @@ jobs:
           }
           GRADLE
           ./gradlew assembleRelease --no-daemon
+      # Garde-fou : ne jamais publier un APK signé avec une autre clé (il faudrait désinstaller l'ancien pour l'installer).
+      - name: Contrôle de la signature
+        run: |
+          echo "Dossiers de configuration : XDG_CONFIG_HOME=${XDG_CONFIG_HOME:-} ANDROID_USER_HOME=${ANDROID_USER_HOME:-}"
+          ATTENDUE=$(keytool -list -v -keystore ~/.android/debug.keystore -storepass android | grep -m1 'SHA256:' | sed 's/.*SHA256: *//; s/://g' | tr 'A-F' 'a-f')
+          OUTIL=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner
+          REELLE=$("$OUTIL" verify --print-certs android/app/build/outputs/apk/release/app-release.apk | grep -m1 'certificate SHA-256 digest' | sed 's/.*digest: *//')
+          echo "Clé attendue : $ATTENDUE"; echo "Clé de l'APK  : $REELLE"
+          [ -n "$ATTENDUE" ] && [ "$ATTENDUE" = "$REELLE" ] || { echo "::error::APK signé avec une autre clé que la clé stable"; exit 1; }
       - name: Publication
         if: github.event_name != 'pull_request'
         env: { GH_TOKEN: '${{ github.token }}' }
