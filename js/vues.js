@@ -132,7 +132,7 @@ function ongletDeroule(r, c) {
     </tbody></table>
     ${ed ? h`<p style="margin-top:12px"><button class="btn sec" data-action="modifier-reunion" data-id="${r.id}">Modifier</button>
       <button class="btn danger" data-action="supprimer-reunion" data-id="${r.id}">Supprimer</button></p>` : ''}
-    <p class="petit" style="margin-top:12px">Tout ce qui est saisi pendant la séance apparaît aussitôt chez tous les membres connectés.</p>
+    <p class="petit pas-imprime" style="margin-top:12px">Tout ce qui est saisi pendant la séance apparaît aussitôt chez tous les membres connectés.</p>
   </div></div>`;
 }
 
@@ -153,7 +153,7 @@ function ongletAnnonces(r, c) {
   const presents = titulaires(c).filter(m => ['present', 'retard'].includes((r.presences || {})[m.id]) || a[m.id]);
   const liste = presents.length ? presents : titulaires(c);
   return h`<div class="carte"><h2>Annonces et nouvelles des familles</h2>
-    ${ed ? h`<p class="petit" style="margin-bottom:10px">Saisissez les nouvelles de chacun ; l’enregistrement se fait en quittant le champ.</p>
+    ${ed ? h`<p class="petit pas-imprime" style="margin-bottom:10px">Saisissez les nouvelles de chacun ; l’enregistrement se fait en quittant le champ.</p>
       ${liste.map(m => h`<label>${m.nom}<textarea data-change="annonce" data-id="${r.id}" data-m="${m.id}" rows="2" style="min-height:52px">${a[m.id] || ''}</textarea></label>`)}`
     : Object.keys(a).length ? Object.entries(a).filter(([, t]) => t).map(([mid, t]) => h`<div class="annonce"><b>${nomMembre(mid)}</b>${t}</div>`) : h`<p class="vide">Aucune annonce enregistrée.</p>`}
   </div>`;
@@ -195,7 +195,7 @@ function ongletFinances(r, c) {
   return h`<div class="carte"><div class="entete" style="margin-bottom:8px"><h2 style="margin:0">Cotisations du jour</h2>
     <div class="actions">${ed ? h`<button class="btn sec petit" data-action="mouvement-libre" data-reunion="${r.id}">+ Autre entrée</button>` : ''}
     <button class="btn sec petit" data-action="csv-reunion" data-id="${r.id}">Exporter (CSV)</button></div></div>
-    ${ed ? h`<p class="petit" style="margin-bottom:8px">Tapez le montant puis passez au champ suivant : l’enregistrement est immédiat. Un champ vidé efface la ligne.</p>` : ''}
+    ${ed ? h`<p class="petit pas-imprime" style="margin-bottom:8px">Tapez le montant puis passez au champ suivant : l’enregistrement est immédiat. Un champ vidé efface la ligne.</p>` : ''}
     <div class="defile"><table><thead><tr><th>Membre</th>${cols.map(x => h`<th class="num">${x.nom}</th>`)}<th class="num">Rembours.</th><th class="num">Intérêt</th></tr></thead>
     <tbody>${lignes}
     <tr class="total"><td>Total</td>${cols.map(x => h`<td class="num">${fmtc(totaux[x.id])}</td>`)}<td class="num">${fmtc(totRb)}</td><td class="num">${fmtc(totIn)}</td></tr>
@@ -1066,7 +1066,7 @@ async function partagerInvitation(code, membreId) {
 function carteAcces(c, demo, invitationsSeules = false) {
   const inv = c.invitations.filter(i => !i.utilisePar);
   const lien = i => messageInvitation(i.id, c.membres.find(m => m.id === i.membreId), c.asso.nom);
-  return h`<div class="carte"><h2>${invitationsSeules ? 'Invitations' : 'Accès et profils'}</h2>
+  return h`<div class="carte pas-partage"><h2>${invitationsSeules ? 'Invitations' : 'Accès et profils'}</h2>
     ${invitationsSeules ? '' : h`<p style="margin-bottom:8px"><a href="#/membres">Gérer les profils dans Membres ›</a></p>`}
     ${invitationsSeules ? '' : h`<table><tbody>${c.roles.map(r => h`<tr><td><b>${r.nom || r.email || r.id}</b>${r.email ? h`<div class="petit">${r.email}</div>` : ''}${r.membreId ? h`<div class="petit">Fiche : ${nomMembre(r.membreId)}</div>` : ''}</td>
       <td>${ROLES[r.role] || r.role}</td><td>${r.id !== S.utilisateur.uid || demo ? h`<button class="lien" data-action="modifier-acces" data-id="${r.id}">Modifier</button>` : h`<a class="lien" href="#/profil">Mon profil</a>`}</td></tr>`)}</tbody></table>`}
