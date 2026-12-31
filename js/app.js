@@ -556,6 +556,8 @@ export function traduireErreur(e) {
     'auth/user-not-found': 'Aucun compte avec cette adresse.',
     'auth/email-already-in-use': 'Un compte existe déjà avec cette adresse.',
     'auth/weak-password': 'Mot de passe trop faible (8 caractères au moins).',
+    'auth/user-disabled': 'Ce compte est bloqué. Contactez l’administrateur.',
+    'auth/invalid-email': 'Adresse e-mail invalide.',
     'auth/too-many-requests': 'Trop de tentatives. Réessayez dans quelques minutes.',
     'auth/network-request-failed': 'Pas de connexion Internet.',
     'permission-denied': 'Vous n’avez pas le droit de faire cela.',

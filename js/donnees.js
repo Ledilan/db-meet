@@ -101,6 +101,11 @@ export class MoteurDemo {
     }
     return p.stats[aid] || { membres: 0, comptes: 0, reunions: 0, presidents: [] };
   }
+  async motDePasseOublie() {}
+  async comptesAssociation(aid) {
+    if (aid === 'demo') return Object.values(this.etat.roles || {}).map(r => ({ uid: r.id, nom: r.nom || '', email: r.id + '@exemple.cm', role: r.role }));
+    return (this.plateforme().stats[aid]?.presidents || []).map((p, i) => ({ uid: aid + '-' + i, ...p, role: 'president' }));
+  }
   async majAssociationAdmin(aid, champs) {
     const p = this.plateforme();
     p.assos[aid] = { ...p.assos[aid], ...champs };
@@ -166,6 +171,17 @@ export class MoteurDemo {
       return { id, demo: true };
     }
     if (nom === 'verifierPaiement') { this.confirmerDemo(data.id); return { statut: this.etat.paiements?.[data.id]?.statut }; }
+    if (nom === 'gererComptes') {
+      const p = this.plateforme(), bloques = (p.bloques = p.bloques || {});
+      if (data.action === 'lister') {
+        const l = (await Promise.all(Object.keys(p.assos).map(a => this.comptesAssociation(a)))).flat();
+        l.push({ uid: 'sans-asso', nom: 'Compte sans association', email: 'nouveau@exemple.cm' });
+        return { comptes: l.map(c => ({ uid: c.uid, nom: c.nom, email: c.email, bloque: !!bloques[c.uid], derniereConnexion: new Date().toISOString() })) };
+      }
+      if (data.action === 'lien') return { lien: 'https://exemple.cm/lien-de-demonstration' };
+      bloques[data.uid] = data.action === 'bloquer'; this.sauver();
+      return { bloque: bloques[data.uid] };
+    }
     throw new Error('Fonction inconnue');
   }
   confirmerDemo(id) {
@@ -203,6 +219,7 @@ export class MoteurFirebase {
     this.A = authM; this.F = fsM;
     const app = appM.initializeApp(this.config);
     this.auth = authM.getAuth(app);
+    this.auth.languageCode = 'fr'; // e-mails (réinitialisation, vérification) en français
     authM.setPersistence(this.auth, authM.browserLocalPersistence).catch(() => {});
     try {
       this.db = fsM.initializeFirestore(app, {
@@ -252,6 +269,11 @@ export class MoteurFirebase {
     const [membres, comptes, reunions, pres] = await Promise.all([compte('membres'), compte('roles'), compte('reunions'),
       F.getDocs(F.query(col('roles'), F.where('role', '==', 'president'))).catch(() => null)]);
     return { membres, comptes, reunions, presidents: pres ? pres.docs.map(d => ({ nom: d.data().nom || '', email: d.data().email || '' })) : [] };
+  }
+  /* Comptes ayant accès à une association (nom, e-mail, profil). */
+  async comptesAssociation(aid) {
+    const s = await this.F.getDocs(this.F.collection(this.db, 'associations', aid, 'roles'));
+    return s.docs.map(d => { const v = d.data(); return { uid: d.id, nom: v.nom || '', email: v.email || '', role: v.role }; });
   }
   async majAssociationAdmin(aid, champs) { await this.F.updateDoc(this.F.doc(this.db, 'associations', aid), champs); }
   async lireConfig() { const s = await this.F.getDoc(this.F.doc(this.db, 'plateforme', 'config')); return s.exists() ? s.data() : null; }
@@ -396,9 +418,9 @@ export class MoteurFirebase {
     let r;
     try {
       r = await fetch(`${FONCTIONS}/${nom}`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + jeton }, body: JSON.stringify({ data }) });
-    } catch { throw new Error('Le service de paiement est injoignable (fonctions serveur non déployées ou pas de réseau).'); }
+    } catch { throw new Error('Le serveur est injoignable (fonctions serveur non déployées ou pas de réseau).'); }
     const j = await r.json().catch(() => ({}));
-    if (!r.ok || j.error) throw new Error(j.error?.message || `Le service de paiement a répondu ${r.status}.`);
+    if (!r.ok || j.error) throw new Error(j.error?.message || `Le serveur a répondu ${r.status}.`);
     return j.result;
   }
 }

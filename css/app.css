@@ -399,6 +399,14 @@ details.groupe table{margin:0}
 .console-nav a.on{color:#fff;border-bottom-color:var(--corail)}
 .console-nav a:hover{text-decoration:none;color:#fff}
 .console-main{flex:1;width:100%;max-width:1200px;margin:0 auto;padding:18px}
+/* Comptes : une ligne par personne, les boutons passent dessous sur téléphone. */
+.comptes{margin-top:6px}
+.compte{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between;padding:12px 0;border-top:1px solid var(--ligne)}
+.compte:first-child{border-top:0}
+.compte-infos{flex:1 1 260px;min-width:0;overflow-wrap:anywhere}
+.compte-actions{display:flex;flex-wrap:wrap;gap:8px}
+label.choix{display:flex;gap:10px;align-items:flex-start;margin:12px 0;font-weight:400}
+label.choix input{width:auto;margin-top:4px;flex:none}
 .annonce-admin{border-left:4px solid var(--indigo);padding:8px 12px;margin-bottom:10px;background:var(--fond);border-radius:8px}
 .annonce-admin.important{border-left-color:var(--warn)}
 .bandeau.annonce{display:flex;gap:8px;align-items:flex-start}

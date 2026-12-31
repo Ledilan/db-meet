@@ -1,4 +1,5 @@
-/* db_meet — fonctions serveur Firebase (paiement en ligne Mobile Money / carte via Notch Pay).
+/* db_meet — fonctions serveur Firebase : comptes utilisateurs (gererComptes, voir comptes.js) et
+   paiement en ligne Mobile Money / carte via Notch Pay.
 
    Modèle : chaque association a SON compte marchand Notch Pay ; l'argent lui est versé directement.
    Le bureau enregistre sa clé publique et son secret de webhook dans associations/{aid}/prive/paiement
@@ -15,6 +16,7 @@ const { onCall, onRequest, HttpsError } = require('firebase-functions/v2/https')
 const { setGlobalOptions, logger } = require('firebase-functions/v2');
 const admin = require('firebase-admin');
 const { signatureValide, verifierDemande, adresseRetour, creerPaiement, lirePaiement } = require('./notchpay');
+const { gererComptes, Refus } = require('./comptes');
 
 admin.initializeApp();
 const db = admin.firestore();
@@ -56,6 +58,16 @@ async function confirmer(aid, paiementId, infos) {
     });
   });
 }
+
+/* Console d'administration → Comptes. */
+exports.gererComptes = onCall(async req => {
+  const appelant = req.auth && { uid: req.auth.uid, nom: req.auth.token.name || req.auth.token.email || '' };
+  try { return await gererComptes({ auth: admin.auth(), db }, appelant, req.data); } catch (e) {
+    if (e instanceof Refus) throw new HttpsError(e.code, e.message);
+    logger.error('gererComptes', e);
+    throw new HttpsError('internal', 'La gestion des comptes a échoué : ' + (e.code || e.message));
+  }
+});
 
 exports.initierPaiement = onCall(async req => {
   const uid = req.auth?.uid;

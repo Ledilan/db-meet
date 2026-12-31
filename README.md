@@ -23,7 +23,7 @@ Aucune compilation : les fichiers sont servis tels quels. Tant que `js/config.js
 | Trésorier(ère) | cotisations, aides, prêts et remboursements, validation des paiements, présences |
 | Commissaire aux comptes | lecture de tout |
 | Membre | lecture, « Mon compte », déclaration de ses paiements |
-| Administrateur plateforme | liste des associations, suspension / réactivation |
+| Administrateur plateforme | liste des associations, suspension / réactivation ; comptes utilisateurs : réinitialisation du mot de passe, blocage |
 
 Les mêmes droits sont appliqués par le serveur dans `firestore.rules` (testés dans `tests/regles.test.mjs`).
 
