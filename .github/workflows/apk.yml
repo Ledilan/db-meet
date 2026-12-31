@@ -53,6 +53,7 @@ jobs:
               @Override
               public void onCreate(Bundle savedInstanceState) {
                   registerPlugin(ImpressionPlugin.class);
+                  registerPlugin(PartagePlugin.class);
                   super.onCreate(savedInstanceState);
                   WebSettings s = getBridge().getWebView().getSettings();
                   s.setTextZoom(Math.min(s.getTextZoom(), 115));
@@ -88,6 +89,77 @@ jobs:
                           call.reject("Impression impossible sur ce téléphone.", e);
                       }
                   });
+              }
+          }
+          JAVA
+          # Partage : la WebView Android n'a pas navigator.share. Le fichier est écrit dans le cache de l'application, puis
+          # confié à WhatsApp ou au menu de partage du téléphone (FileProvider déjà déclaré par Capacitor).
+          cat > android/app/src/main/java/cm/dbinformatique/meet/PartagePlugin.java <<'JAVA'
+          package cm.dbinformatique.meet;
+
+          import android.content.ActivityNotFoundException;
+          import android.content.ClipData;
+          import android.content.Intent;
+          import android.net.Uri;
+          import android.util.Base64;
+          import androidx.core.content.FileProvider;
+          import com.getcapacitor.Plugin;
+          import com.getcapacitor.PluginCall;
+          import com.getcapacitor.PluginMethod;
+          import com.getcapacitor.annotation.CapacitorPlugin;
+          import java.io.File;
+          import java.io.FileOutputStream;
+
+          @CapacitorPlugin(name = "Partage")
+          public class PartagePlugin extends Plugin {
+              @PluginMethod
+              public void partager(PluginCall call) {
+                  String base64 = call.getString("base64");
+                  if (base64 == null) { call.reject("Rien à partager."); return; }
+                  String nom = call.getString("nom", "db-meet").replaceAll("[^A-Za-z0-9._-]", "-");
+                  String type = call.getString("type", "application/octet-stream");
+                  String titre = call.getString("titre", "db_meet");
+                  boolean whatsapp = "whatsapp".equals(call.getString("application", ""));
+                  try {
+                      File dossier = new File(getContext().getCacheDir(), "partages");
+                      dossier.mkdirs();
+                      // Les partages de plus d'une heure sont effacés (pas les récents : WhatsApp peut encore les lire).
+                      File[] anciens = dossier.listFiles();
+                      if (anciens != null) for (File f : anciens) if (System.currentTimeMillis() - f.lastModified() > 3600000L) f.delete();
+                      File fichier = new File(dossier, nom);
+                      try (FileOutputStream sortie = new FileOutputStream(fichier)) { sortie.write(Base64.decode(base64, Base64.DEFAULT)); }
+                      Uri uri = FileProvider.getUriForFile(getContext(), getContext().getPackageName() + ".fileprovider", fichier);
+                      getActivity().runOnUiThread(() -> {
+                          try {
+                              if (whatsapp && (envoyer(uri, type, titre, "com.whatsapp") || envoyer(uri, type, titre, "com.whatsapp.w4b"))) { call.resolve(); return; }
+                              getActivity().startActivity(Intent.createChooser(intention(uri, type, titre), "Partager"));
+                              call.resolve();
+                          } catch (Exception e) {
+                              call.reject("Partage impossible sur ce téléphone.", e);
+                          }
+                      });
+                  } catch (Exception e) {
+                      call.reject("Partage impossible sur ce téléphone.", e);
+                  }
+              }
+
+              private Intent intention(Uri uri, String type, String titre) {
+                  Intent i = new Intent(Intent.ACTION_SEND);
+                  i.setType(type);
+                  i.putExtra(Intent.EXTRA_STREAM, uri);
+                  i.putExtra(Intent.EXTRA_SUBJECT, titre);
+                  i.setClipData(ClipData.newRawUri(titre, uri));
+                  i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                  return i;
+              }
+
+              private boolean envoyer(Uri uri, String type, String titre, String application) {
+                  try {
+                      getActivity().startActivity(intention(uri, type, titre).setPackage(application));
+                      return true;
+                  } catch (ActivityNotFoundException e) {
+                      return false;
+                  }
               }
           }
           JAVA

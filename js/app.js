@@ -8,6 +8,7 @@ import { VUES, ACTIONS, COULEUR, LOGO } from './vues.js';
 import './statistiques.js';
 import { notificationsDiscussion, barreRemarques, bulleChat } from './discussion.js';
 import { ecranConsole, etatAbonnement, chargerAnnonces, bandeauAnnonces, notificationsAnnonces } from './admin.js';
+import { ajouterBoutonsPartage, ouvrirPartage } from './partage.js';
 import { signalerAuSysteme, preparer as preparerNotifsOS, etatAutorisation, demanderAutorisation } from './notif-os.js';
 
 /* ───────────── état global ───────────── */
@@ -161,6 +162,7 @@ export function rendre() {
   const memeVue = racine.dataset.vue === location.hash;
   racine.innerHTML = gabarit(vue, contenu).s;
   racine.dataset.vue = location.hash;
+  ajouterBoutonsPartage(vue);
   if (memeVue) window.scrollTo(0, defilement);
   else document.querySelector('#nav a.on')?.scrollIntoView({ block: 'nearest', inline: 'center' });
   bienvenue();
@@ -442,6 +444,7 @@ async function chargerAssociations() {
 /* ───────────── administration de la plateforme ───────────── */
 /* ───────────── actions communes ───────────── */
 Object.assign(ACTIONS, {
+  partager: ouvrirPartage,
   async demo() {
     localStorage.setItem('dbmeet-mode', 'demo');
     S.moteur = new MoteurDemo();
