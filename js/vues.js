@@ -271,7 +271,7 @@ function ongletRapport(r, c) {
     ${rr.prets.length ? h`<p><b>Prêts accordés :</b> ${rr.prets.map(e => `${nomMembre(e.membreId)} ${fmt(e.principal)}`).join(' ; ')}</p>` : ''}
     ${resos.length ? h`<h3 style="margin-top:14px">Résolutions</h3><ol style="padding-left:20px">${resos.map(x => h`<li>${x.texte}${x.responsable ? ` (${x.responsable})` : ''}</li>`)}</ol>` : ''}
     <h3 style="margin-top:14px">Procès-verbal</h3>
-    ${ed ? h`<textarea data-change="pv" data-id="${r.id}" rows="8" style="width:100%">${r.pv || ''}</textarea><p class="petit pas-imprime">Enregistré en quittant le champ.</p>` : h`<p class="pv">${r.pv || '—'}</p>`}
+    ${ed ? h`<textarea data-change="pv" data-id="${r.id}" rows="8" style="width:100%" class="pas-imprime">${r.pv || ''}</textarea><p class="pv imprime-seul">${r.pv || '—'}</p><p class="petit pas-imprime">Enregistré en quittant le champ.</p>` : h`<p class="pv">${r.pv || '—'}</p>`}
   </div>`;
 }
 
@@ -357,7 +357,17 @@ Object.assign(ACTIONS, {
     await ecrire('reunions', { ...r, pv: el.value });
     toast('Procès-verbal enregistré.');
   },
-  imprimer() { window.print(); },
+  async imprimer() {
+    // Dans l'application Android, window.print() ne fait rien : on passe par l'extension native « Impression » (APK ≥ 1.10.1).
+    if (window.Capacitor?.isNativePlatform?.()) {
+      const natif = window.Capacitor.Plugins?.Impression;
+      if (natif) { await natif.imprimer({ titre: document.querySelector('main h1')?.textContent.trim() || 'db_meet' }); return; }
+      if (await formulaire('Mettre à jour l’application', h`<p>Pour imprimer depuis le téléphone, installez la dernière version de l’application db_meet, puis touchez de nouveau « Imprimer ».</p>`, { valider: 'Télécharger' })) window.open(APPLICATION.apk, '_blank');
+      return;
+    }
+    if (typeof window.print !== 'function') { toast('Ce navigateur ne sait pas imprimer : ouvrez db_meet dans Chrome.', true); return; }
+    window.print();
+  },
 
   /* Saisie d'une case de la grille des finances. */
   async cotisation(el) {

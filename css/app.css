@@ -406,17 +406,33 @@ details.groupe table{margin:0}
 @media (max-width:720px){.console-main{padding:12px}.console-marque small{display:none}}
 
 @media print{
-  #haut,#pied-page,.entete .actions,.onglets,.pas-imprime,#toast,.bandeau{display:none!important}
+  @page{margin:12mm}
+  /* À l'écran, body a la hauteur de la fenêtre et défile : à l'impression, tout serait coupé après la partie visible. */
+  html,body,body.sans-defilement{height:auto;max-width:none;overflow:visible;background:#fff}
+  #app{display:block;min-height:0}
+  .carte,.defile{overflow:visible}
+  #haut,#pied-page,.entete .actions,.onglets,.pas-imprime,#toast,.bandeau,dialog{display:none!important}
   main{margin:0;padding:0;max-width:none}
-  body{background:#fff;font-size:12px}
+  body{font-size:12px}
   .carte,.tuile{box-shadow:none;border:1px solid #ccc;break-inside:avoid}
-  td.saisie input{border:none;background:none}
+  /* Un long tableau se poursuit sur la page suivante, en-tête répété, sans couper une ligne. */
+  .carte:has(tr:nth-child(12)),.carte:has(.pv){break-inside:auto}
+  .tuiles{grid-template-columns:repeat(3,1fr);gap:8px}
+  .tuile{padding:8px 12px}
+  .tuile b{font-size:16px;white-space:nowrap}
+  tr{break-inside:avoid}
+  table{font-size:12.5px}
+  /* Toutes les colonnes doivent tenir sur une feuille A4 en portrait. */
+  th,th.num{font-size:10px;letter-spacing:0;white-space:normal;vertical-align:bottom}
+  td,th{padding:5px 4px}
+  h1,h2,h3{break-after:avoid}
+  td.saisie input,td.saisie input.rempli{border:none;background:none;width:66px;padding:2px}
   .imprime-seul{display:block!important}
   .entete-impression{display:flex!important}
 }
 .imprime-seul{display:none}
 .graphe svg{max-height:280px}
-.defile table td:first-child{min-width:130px}
+@media screen{.defile table td:first-child{min-width:130px}}
 
 /* Charte graphique de l'association */
 .marque img.logo-asso{background:#fff;object-fit:contain;padding:2px}
