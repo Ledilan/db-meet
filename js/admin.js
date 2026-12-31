@@ -1,11 +1,11 @@
 /* db_meet — Console d'administration de la plateforme (SaaS).
    Réservée aux comptes inscrits dans plateforme/admins/liste (voir firestore.rules).
-   Rubriques : vue d'ensemble, associations (statut, abonnement), offres, annonces, administrateurs, journal.
+   Rubriques : vue d'ensemble, associations (statut, abonnement), comptes utilisateurs, offres, annonces, administrateurs, journal.
    L'administrateur voit des chiffres (nombre de membres, de réunions…) et non les données financières des familles. */
 import { S, rendre } from './app.js';
 import { ACTIONS } from './vues.js';
 import { h, brut, toast, formulaire, confirmer, telecharger } from './ui.js';
-import { versCSV } from './calculs.js';
+import { versCSV, ROLES } from './calculs.js';
 import { APPLICATION } from './config.js';
 
 export const OFFRES_DEFAUT = [
@@ -14,10 +14,11 @@ export const OFFRES_DEFAUT = [
   { id: 'standard', nom: 'Standard', prix: 2500, membresMax: 50, description: 'Réunions, caisses, prêts, rapports.' },
   { id: 'pro', nom: 'Pro', prix: 5000, membresMax: 0, description: 'Sans limite de membres, statistiques, paiements Mobile Money.' },
 ];
-const RUBRIQUES = [['apercu', '▦', 'Vue d’ensemble'], ['associations', '☺', 'Associations'], ['offres', '¤', 'Offres'],
+const RUBRIQUES = [['apercu', '▦', 'Vue d’ensemble'], ['associations', '☺', 'Associations'], ['comptes', '⚿', 'Comptes'], ['offres', '¤', 'Offres'],
   ['annonces', '✉', 'Annonces'], ['admins', '★', 'Administrateurs'], ['journal', '▤', 'Journal']];
 
-const D = { pret: false, charge: false, assos: [], stats: {}, config: null, annonces: [], admins: [], journal: [], filtre: '', erreur: '' };
+const D = { pret: false, charge: false, assos: [], stats: {}, config: null, annonces: [], admins: [], journal: [], filtre: '', erreur: '',
+  comptes: null, comptesCharge: false, serveur: null, filtreComptes: '' };
 const M = () => S.moteur;
 const aujourdhui = () => new Date().toISOString().slice(0, 10);
 const fcfa = v => new Intl.NumberFormat('fr-FR').format(Math.round(v || 0)) + ' FCFA';
@@ -54,15 +55,45 @@ async function charger(force = false) {
   } catch (e) { D.erreur = e.message || String(e); D.pret = true; }
   redessiner();
 }
+
+/* Comptes : les profils lus dans chaque association, complétés par le serveur (fonction gererComptes) s'il est activé.
+   Sans le serveur, la liste et l'e-mail de réinitialisation fonctionnent quand même. */
+async function chargerComptes() {
+  D.comptesCharge = true;
+  const parUid = new Map(), illisibles = [];
+  const fiche = uid => { if (!parUid.has(uid)) parUid.set(uid, { uid, nom: '', email: '', acces: [] }); return parUid.get(uid); };
+  const serveur = M().appelServeur('gererComptes', { action: 'lister' }).then(r => r.comptes, e => { console.warn(e); return null; });
+  await Promise.all(D.assos.map(async a => {
+    try {
+      for (const r of await M().comptesAssociation(a.id)) {
+        const c = fiche(r.uid);
+        c.nom = c.nom || r.nom; c.email = c.email || r.email; c.acces.push({ aid: a.id, role: r.role });
+      }
+    } catch (e) { console.warn(e); illisibles.push(a.nom); }
+  }));
+  const publier = () => { D.comptes = [...parUid.values()].sort((x, y) => (x.nom || x.email).localeCompare(y.nom || y.email, 'fr')); redessiner(); };
+  D.illisibles = illisibles;
+  publier(); // sans attendre le serveur, qui peut être lent ou absent
+  const l = await serveur;
+  D.serveur = !!l;
+  // L'adresse du serveur fait foi : c'est celle qui sert à se connecter.
+  for (const u of l || []) { const c = fiche(u.uid); Object.assign(c, u, { nom: c.nom || u.nom, email: u.email || c.email }); }
+  publier();
+}
 function redessiner() { if (location.hash.startsWith('#/admin')) rendre(); }
 async function noter(action, cible, detail) {
   try { await M().noterJournal(action, cible, detail); } catch (e) { console.warn(e); }
+  noterLocal(action, cible, detail);
+}
+/* Affichage immédiat, sans relire le journal (le serveur inscrit lui-même ses propres actions). */
+function noterLocal(action, cible, detail) {
   D.journal.unshift({ id: 'local' + Date.now(), action, cible, detail: detail || '', parNom: S.utilisateur.nom || S.utilisateur.email || 'Vous', le: new Date().toISOString() });
 }
 
 /* ───────────────────────── écran ───────────────────────── */
 export function ecranConsole(rubrique = 'apercu', id = '') {
   if (!D.charge) charger();
+  if (rubrique === 'comptes' && D.pret && !D.erreur && !D.comptesCharge) chargerComptes();
   const contenu = !D.pret ? h`<div class="carte"><p class="petit">Chargement des données de la plateforme…</p></div>`
     : D.erreur ? h`<div class="carte"><h2>Erreur</h2><p>${D.erreur}</p><p class="petit">Vérifiez que les règles Firestore à jour sont publiées.</p></div>`
     : (VUES_ADMIN[rubrique] || VUES_ADMIN.apercu)(id);
@@ -144,6 +175,25 @@ function ficheAsso(id) {
   </div>`;
 }
 
+VUES_ADMIN.comptes = () => {
+  if (!D.comptes) return h`<div class="entete"><h1>Comptes utilisateurs</h1></div><div class="carte"><p class="petit">Chargement des comptes…</p></div>`;
+  const q = D.filtreComptes.trim().toLowerCase();
+  const liste = D.comptes.filter(c => !q || [c.nom, c.email, ...c.acces.map(a => nomAsso(a.aid))].some(t => String(t).toLowerCase().includes(q)));
+  const admins = new Set(D.admins.map(a => a.id));
+  return h`<div class="entete"><div><h1>Comptes utilisateurs</h1><p class="petit">${D.comptes.length} compte(s). Le profil de chacun (président, trésorier…) se change dans l’association, page Membres.</p></div></div>
+  ${D.illisibles?.length ? h`<div class="bandeau warn">Comptes illisibles pour : ${D.illisibles.join(', ')}.</div>` : ''}
+  ${D.serveur === false ? h`<div class="bandeau info">L’envoi de l’e-mail de réinitialisation fonctionne. Le lien à envoyer par WhatsApp, le blocage d’un compte et les comptes sans association n’apparaîtront qu’une fois les fonctions serveur activées dans Firebase.</div>` : ''}
+  <div class="carte"><input type="search" placeholder="Rechercher un nom, un e-mail, une association…" value="${D.filtreComptes}" data-input="admin-filtre-comptes" aria-label="Rechercher un compte" style="width:100%">
+  <div class="comptes">${liste.map(c => {
+    const moi = c.uid === S.utilisateur.uid, protege = moi || admins.has(c.uid);
+    return h`<div class="compte"><div class="compte-infos"><b>${c.nom || c.email || 'Sans nom'}</b>${moi ? h` <span class="petit">(vous)</span>` : ''}${admins.has(c.uid) ? h` <span class="etiq">Administrateur</span>` : ''}${c.bloque ? h` <span class="etiq danger">Bloqué</span>` : ''}
+      <div class="petit">${c.email || 'Adresse e-mail inconnue'}</div>
+      <div class="petit">${c.acces.length ? c.acces.map(a => `${nomAsso(a.aid)} : ${ROLES[a.role] || a.role}`).join(' · ') : 'Aucune association'}${D.serveur ? ' · ' + (c.derniereConnexion ? 'vu le ' + dateFr(c.derniereConnexion) : 'jamais connecté') : ''}</div></div>
+    <div class="compte-actions">${c.email && !c.bloque ? h`<button class="btn sec petit-btn" data-action="admin-mdp" data-uid="${c.uid}">Réinitialiser le mot de passe</button>` : ''}
+      ${D.serveur && !protege ? h`<button class="btn ${c.bloque ? 'sec' : 'danger'} petit-btn" data-action="admin-bloquer" data-uid="${c.uid}">${c.bloque ? 'Débloquer' : 'Bloquer'}</button>` : ''}</div></div>`;
+  })}</div>${liste.length ? '' : h`<p class="vide">Aucun compte ne correspond.</p>`}</div>`;
+};
+
 VUES_ADMIN.offres = () => h`<div class="entete"><h1>Offres d’abonnement</h1></div>
   <p class="petit" style="margin-bottom:10px">Les offres et leurs prix (FCFA par mois) sont proposés aux associations. 0 membre maximum = sans limite. Les prix pré-remplis sont des exemples à ajuster.</p>
   <form class="carte" data-submit="admin-sauver-offres"><div class="defile"><table><thead><tr><th>Code</th><th>Nom</th><th class="num">Prix / mois</th><th class="num">Membres max</th><th>Description</th></tr></thead><tbody>
@@ -183,8 +233,37 @@ VUES_ADMIN.journal = () => h`<div class="entete"><h1>Journal des actions</h1></d
 /* ───────────────────────── actions ───────────────────────── */
 const nomAsso = id => D.assos.find(a => a.id === id)?.nom || id;
 Object.assign(ACTIONS, {
-  'admin-actualiser'() { D.pret = false; charger(true); rendre(); },
+  'admin-actualiser'() { D.pret = false; D.comptes = null; D.comptesCharge = false; D.serveur = null; charger(true); rendre(); },
   'admin-filtre'(el) { D.filtre = el.value; const pos = el.selectionStart; rendre(); const n = document.querySelector('[data-input=admin-filtre]'); if (n) { n.focus(); n.setSelectionRange(pos, pos); } },
+  'admin-filtre-comptes'(el) { D.filtreComptes = el.value; const pos = el.selectionStart; rendre(); const n = document.querySelector('[data-input=admin-filtre-comptes]'); if (n) { n.focus(); n.setSelectionRange(pos, pos); } },
+  async 'admin-mdp'(el) {
+    const c = D.comptes.find(x => x.uid === el.dataset.uid), nom = c.nom || c.email;
+    const lienPossible = D.serveur && c.uid !== S.utilisateur.uid && !D.admins.some(a => a.id === c.uid);
+    const v = await formulaire('Réinitialiser le mot de passe', h`<p>${nom} choisira son nouveau mot de passe ; vous ne le verrez pas. L’ancien reste valable d’ici là.</p>
+      <label class="choix"><input type="radio" name="moyen" value="email" checked> <span>Envoyer un e-mail à <b>${c.email}</b></span></label>
+      ${lienPossible ? h`<label class="choix"><input type="radio" name="moyen" value="lien"> <span>Créer un lien à envoyer par WhatsApp <span class="petit">(si la personne n’a plus accès à sa boîte mail)</span></span></label>` : ''}`, { valider: 'Continuer' });
+    if (!v) return;
+    if (v.moyen === 'lien') {
+      const { lien } = await M().appelServeur('gererComptes', { action: 'lien', uid: c.uid });
+      noterLocal('Lien de réinitialisation créé', nom, c.email);
+      const message = `Bonjour ${nom}, voici le lien pour choisir votre nouveau mot de passe db_meet (il ne sert qu’une fois et expire vite) :\n${lien}`;
+      await formulaire('Lien prêt', h`<p>Envoyez ce lien uniquement à <b>${nom}</b> : il permet d’entrer dans son compte.</p>
+        <p class="message-invitation" style="white-space:pre-line;overflow-wrap:anywhere">${message}</p>
+        <div class="boutons-ligne"><a class="btn" href="https://wa.me/?text=${encodeURIComponent(message)}" target="_blank" rel="noopener">Envoyer par WhatsApp</a>
+        <button type="button" class="btn sec" data-action="copier" data-texte="${message}">Copier le message</button></div>`, { valider: 'Fermer' });
+      return;
+    }
+    await M().motDePasseOublie(c.email);
+    await noter('Réinitialisation du mot de passe', nom, 'e-mail envoyé à ' + c.email);
+    toast(`E-mail envoyé à ${c.email}. Pensez aux spams.`);
+  },
+  async 'admin-bloquer'(el) {
+    const c = D.comptes.find(x => x.uid === el.dataset.uid), nom = c.nom || c.email, bloquer = !c.bloque;
+    if (bloquer && !(await confirmer('Bloquer le compte', `${nom} ne pourra plus se connecter. Une session déjà ouverte se ferme en une heure au plus. Ses données sont conservées et vous pourrez le débloquer.`, 'Bloquer'))) return;
+    c.bloque = (await M().appelServeur('gererComptes', { action: bloquer ? 'bloquer' : 'debloquer', uid: c.uid })).bloque;
+    noterLocal(bloquer ? 'Compte bloqué' : 'Compte débloqué', nom, c.email);
+    toast(bloquer ? 'Compte bloqué.' : 'Compte débloqué.'); rendre();
+  },
   async 'admin-statut'(el) {
     const susp = el.dataset.statut === 'suspendue';
     if (susp && !(await confirmer('Suspendre l’association', `« ${nomAsso(el.dataset.id)} » passera en lecture seule pour tous ses membres.`, 'Suspendre'))) return;

@@ -221,3 +221,9 @@ test('paiement en ligne : clés illisibles, paiements confirmés par le serveur 
   await assertFails(deleteDoc(doc(db('tres'), 'associations', A, 'paiements', 'e2')));
   await assertSucceeds(updateDoc(doc(db('tres'), 'associations', A, 'paiements', 'e2'), { statut: 'rejete', validePar: 'tres' }));
 });
+
+test('console → Comptes : l’administrateur lit les accès d’une association, pas un inconnu', async () => {
+  await assertSucceeds(getDocs(collection(db('admin'), 'associations', A, 'roles')));
+  await assertFails(getDocs(collection(db('autre'), 'associations', A, 'roles')));
+  await assertFails(updateDoc(doc(db('admin'), 'associations', A, 'roles', 'mem'), { role: 'president' }));
+});

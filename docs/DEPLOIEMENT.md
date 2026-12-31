@@ -46,3 +46,13 @@ Le tiret bas n'est pas autorisé dans un nom d'hôte : `db_meet.dbinformatique.c
 ## 6. Sauvegardes
 
 Paramètres → **Télécharger une sauvegarde** produit un fichier JSON complet. À faire après chaque réunion par le président ou le trésorier, et à ranger dans un dossier privé.
+
+## 7. Comptes utilisateurs (console → Comptes)
+
+Sans rien activer : liste des comptes de chaque association et envoi de l'e-mail de réinitialisation du mot de passe.
+
+Avec la fonction serveur `gererComptes` : lien de réinitialisation à envoyer par WhatsApp, blocage / déblocage d'un compte, comptes sans association, dernière connexion. Elle demande l'offre Firebase **Blaze** (paiement à l'usage, carte bancaire requise) :
+
+1. Console Firebase → roue dentée → *Utilisation et facturation* → passer à **Blaze**, et fixer une alerte de budget.
+2. Dans le dossier du projet : `npm install --prefix functions`, puis `npx firebase-tools@latest login` et `npx firebase-tools@latest deploy --only functions:gererComptes`.
+3. Console db_meet → Comptes → **Actualiser** : le bouton « Bloquer » apparaît.
