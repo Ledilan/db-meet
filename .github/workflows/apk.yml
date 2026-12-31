@@ -9,9 +9,12 @@ on:
   push:
     branches: [main]
     paths: ['capacitor.config.json', 'icones/**', '.github/workflows/apk.yml', 'js/config.js']
+  # Sur une pull request qui touche à ce fichier : compilation de contrôle, sans publication.
+  pull_request:
+    paths: ['.github/workflows/apk.yml']
 permissions:
   contents: write
-concurrency: { group: apk, cancel-in-progress: true }
+concurrency: { group: 'apk-${{ github.ref }}', cancel-in-progress: true }
 jobs:
   apk:
     runs-on: ubuntu-latest
@@ -49,11 +52,42 @@ jobs:
           public class MainActivity extends BridgeActivity {
               @Override
               public void onCreate(Bundle savedInstanceState) {
+                  registerPlugin(ImpressionPlugin.class);
                   super.onCreate(savedInstanceState);
                   WebSettings s = getBridge().getWebView().getSettings();
                   s.setTextZoom(Math.min(s.getTextZoom(), 115));
                   s.setLoadWithOverviewMode(false);
                   s.setUseWideViewPort(true);
+              }
+          }
+          JAVA
+          # Impression : la WebView Android ignore window.print(), cette extension ouvre l'impression du téléphone (ou PDF).
+          cat > android/app/src/main/java/cm/dbinformatique/meet/ImpressionPlugin.java <<'JAVA'
+          package cm.dbinformatique.meet;
+
+          import android.content.Context;
+          import android.print.PrintAttributes;
+          import android.print.PrintManager;
+          import com.getcapacitor.Plugin;
+          import com.getcapacitor.PluginCall;
+          import com.getcapacitor.PluginMethod;
+          import com.getcapacitor.annotation.CapacitorPlugin;
+
+          @CapacitorPlugin(name = "Impression")
+          public class ImpressionPlugin extends Plugin {
+              @PluginMethod
+              public void imprimer(PluginCall call) {
+                  String titre = call.getString("titre", "db_meet");
+                  getActivity().runOnUiThread(() -> {
+                      try {
+                          PrintManager service = (PrintManager) getActivity().getSystemService(Context.PRINT_SERVICE);
+                          PrintAttributes format = new PrintAttributes.Builder().setMediaSize(PrintAttributes.MediaSize.ISO_A4).build();
+                          service.print(titre, getBridge().getWebView().createPrintDocumentAdapter(titre), format);
+                          call.resolve();
+                      } catch (Exception e) {
+                          call.reject("Impression impossible sur ce téléphone.", e);
+                      }
+                  });
               }
           }
           JAVA
@@ -102,6 +136,7 @@ jobs:
           GRADLE
           ./gradlew assembleRelease --no-daemon
       - name: Publication
+        if: github.event_name != 'pull_request'
         env: { GH_TOKEN: '${{ github.token }}' }
         run: |
           cp android/app/build/outputs/apk/release/app-release.apk db-meet.apk
