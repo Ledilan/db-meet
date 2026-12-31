@@ -419,18 +419,20 @@ details.groupe table{margin:0}
   .carte:has(tr:nth-child(12)),.carte:has(.pv){break-inside:auto}
   .tuiles{grid-template-columns:repeat(3,1fr);gap:8px}
   .tuile{padding:8px 12px}
-  .tuile b{font-size:16px}
+  .tuile b{font-size:16px;white-space:nowrap}
   tr{break-inside:avoid}
   table{font-size:12.5px}
-  th{font-size:10px;letter-spacing:0}
+  /* Toutes les colonnes doivent tenir sur une feuille A4 en portrait. */
+  th,th.num{font-size:10px;letter-spacing:0;white-space:normal;vertical-align:bottom}
+  td,th{padding:5px 4px}
   h1,h2,h3{break-after:avoid}
-  td.saisie input{border:none;background:none}
+  td.saisie input,td.saisie input.rempli{border:none;background:none;width:66px;padding:2px}
   .imprime-seul{display:block!important}
   .entete-impression{display:flex!important}
 }
 .imprime-seul{display:none}
 .graphe svg{max-height:280px}
-.defile table td:first-child{min-width:130px}
+@media screen{.defile table td:first-child{min-width:130px}}
 
 /* Charte graphique de l'association */
 .marque img.logo-asso{background:#fff;object-fit:contain;padding:2px}
