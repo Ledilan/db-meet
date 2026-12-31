@@ -1199,6 +1199,36 @@ Object.assign(ACTIONS, {
 /* ═══════════════════════════ CASSATION ═══════════════════════════ */
 const regleCassation = () => ({ ...PARAMETRES_PAR_DEFAUT.cassation, ...(ctx().parametres.cassation || {}) });
 
+/* Détail par membre : les colonnes suivent l'ordre du calcul (voir calculCassation), pour que chaque retenue se vérifie de gauche à droite. */
+function tableauCassation(cas, pct) {
+  if (!cas.lignes.length) return h`<div class="carte"><h2>Détail par membre</h2><p class="vide">Aucune épargne enregistrée pour ${cas.annee}.</p></div>`;
+  const T = cas.totaux;
+  const dettes = T.detteInteret > 0 || T.dettePret > 0;
+  const retenues = cas.regle.deduireDettes && dettes;
+  const num = (v, classe = '') => h`<td class="num ${classe}">${v}</td>`;
+  const du = v => num(v ? fmtc(v) : '');
+  const retenu = (v, dette) => h`<td class="num"><span class="neg">${v ? '−' + fmtc(v) : ''}</span>${dette > v ? h`<div class="petit">reste dû ${fmtc(dette - v)}</div>` : ''}</td>`;
+  const cellules = l => h`${num(fmtc(l.epargne))}${num(fmtc(l.reconduit))}${num(fmtc(l.remise), 'etape')}
+    ${retenues ? h`${du(l.detteInteret)}${retenu(l.interetRetenu, l.detteInteret)}${num(fmtc(l.remise - l.interetRetenu))}` : ''}
+    ${num(fmtc(l.benefice), retenues ? 'etape' : '')}
+    ${retenues ? h`${du(l.dettePret)}${retenu(l.pretRetenu, l.dettePret)}` : ''}
+    <td class="num etape"><b>${fmtc(l.net)}</b></td>
+    ${dettes && !retenues ? du(l.detteInteret + l.dettePret) : ''}`;
+  return h`<div class="carte defile"><h2>Détail par membre</h2>
+  ${retenues ? h`<p class="petit">Chaque ligne se lit de gauche à droite. <b>Étape 1</b> : les intérêts dus sont retenus sur les ${pct} % d’épargne remis.
+    <b>Étape 2</b> : le prêt est retenu sur ce qui reste, plus le bénéfice. Le net à remettre est ce qui reste après ces deux retenues.</p>` : ''}
+  <table class="cassation"><thead>
+    ${retenues ? h`<tr class="etapes"><th></th><th colspan="2"></th><th colspan="4" class="etape">Étape 1 : intérêts dus</th><th colspan="3" class="etape">Étape 2 : prêt</th><th class="etape"></th></tr>` : ''}
+    <tr><th>Membre</th><th class="num">Épargne</th><th class="num">Reconduit</th><th class="num etape">Remis ${pct} %</th>
+    ${retenues ? h`<th class="num">Intérêts dus</th><th class="num">Retenu sur intérêts</th><th class="num">Reste du remis</th>` : ''}
+    <th class="num ${retenues ? 'etape' : ''}">+&nbsp;Bénéfice</th>
+    ${retenues ? h`<th class="num">Prêt dû</th><th class="num">Retenu sur prêt</th>` : ''}
+    <th class="num etape">Net à remettre</th>${dettes && !retenues ? h`<th class="num">Dettes non retenues</th>` : ''}</tr></thead><tbody>
+    ${cas.lignes.map(l => h`<tr class="cliquable" data-lien="#/membre/${l.membre.id}"><td>${l.membre.appellation || l.membre.nom}</td>${cellules(l)}</tr>`)}
+    <tr class="total"><td>Total</td>${cellules(T)}</tr>
+  </tbody></table></div>`;
+}
+
 VUES.cassation = (annee = String(new Date().getFullYear())) => {
   const c = ctx();
   const regle = regleCassation();
@@ -1224,20 +1254,14 @@ VUES.cassation = (annee = String(new Date().getFullYear())) => {
     <div class="tuile"><small>Net à remettre</small><b>${fmt(T.net)}</b><span>en espèces ou Mobile Money</span></div>
     <div class="tuile"><small>Solde après toutes les dettes</small><b class="${T.soldeApresDettes < 0 ? 'neg' : ''}">${fmt(T.soldeApresDettes)}</b><span>dettes restant dues après cassation : ${fmtc(T.dettePret + T.detteInteret - T.pretRetenu - T.interetRetenu)}</span></div>
   </div>
-  <div class="carte defile"><h2>Détail par membre</h2>
-  ${cas.lignes.length ? h`<table><thead><tr><th>Membre</th><th class="num">Épargne</th><th class="num">Remis ${pct} %</th><th class="num">Reconduit</th><th class="num">Bénéfice</th><th class="num">Dette prêt</th><th class="num">Dette intérêt</th><th class="num">Net à remettre</th></tr></thead><tbody>
-    ${cas.lignes.map(l => h`<tr class="cliquable" data-lien="#/membre/${l.membre.id}"><td>${l.membre.appellation || l.membre.nom}</td><td class="num">${fmtc(l.epargne)}</td><td class="num">${fmtc(l.remise)}</td><td class="num">${fmtc(l.reconduit)}</td>
-      <td class="num">${fmtc(l.benefice)}</td><td class="num ${l.pretRetenu ? 'neg' : ''}">${l.pretRetenu ? '−' + fmtc(l.pretRetenu) : ''}${l.dettePret > l.pretRetenu ? h`<div class="petit">reste dû ${fmtc(l.dettePret - l.pretRetenu)}</div>` : ''}</td>
-      <td class="num ${l.interetRetenu ? 'neg' : ''}">${l.interetRetenu ? '−' + fmtc(l.interetRetenu) : ''}${l.detteInteret > l.interetRetenu ? h`<div class="petit">reste dû ${fmtc(l.detteInteret - l.interetRetenu)}</div>` : ''}</td><td class="num"><b>${fmtc(l.net)}</b></td></tr>`)}
-    <tr class="total"><td>Total</td><td class="num">${fmtc(T.epargne)}</td><td class="num">${fmtc(T.remise)}</td><td class="num">${fmtc(T.reconduit)}</td><td class="num">${fmtc(T.benefice)}</td><td class="num">${fmtc(T.pretRetenu)}</td><td class="num">${fmtc(T.interetRetenu)}</td><td class="num">${fmtc(T.net)}</td></tr>
-  </tbody></table>` : h`<p class="vide">Aucune épargne enregistrée pour ${annee}.</p>`}</div>
+  ${tableauCassation(cas, pct)}
   <div class="grille g2"><div class="carte"><h2>Intérêts produits par mois</h2><table><tbody>
     ${cas.interetsMois.map((v, k) => v ? h`<tr><td>${new Date(2000, k, 1).toLocaleDateString('fr-FR', { month: 'long' })}</td><td class="num">${fmtc(v)}</td></tr>` : '')}
     <tr class="total"><td>Total</td><td class="num">${fmtc(cas.interetsAPartager)}</td></tr></tbody></table>
     ${regle.partagerInteretsRetenus ? h`<p class="petit" style="margin-top:6px">Décembre comprend les intérêts dus retenus lors de la cassation.</p>` : ''}</div>
   <div class="carte"><h2>Règle appliquée</h2><p>${REPARTITIONS[regle.repartition] || regle.repartition}.</p>
     <p style="margin-top:6px">Part remise : <b>${pct} %</b> · reconduite : <b>${pctReste} %</b>.</p>
-    <p style="margin-top:6px">${regle.deduireDettes ? 'Les prêts et intérêts non remboursés sont retenus sur ce qui revient au membre.' : 'Les dettes ne sont pas retenues.'}</p>
+    <p style="margin-top:6px">${regle.deduireDettes ? 'Les dettes sont retenues dans cet ordre : d’abord les intérêts dus, sur la part d’épargne remise ; ensuite le prêt, sur le reste et le bénéfice.' : 'Les dettes ne sont pas retenues.'}</p>
     <p class="petit" style="margin-top:8px">L’épargne de chacun comprend ses versements et le report de l’année précédente ; les remboursements de prêt n’en font pas partie. Les montants sont arrondis au franc le plus proche ; la somme des bénéfices égale exactement les intérêts partagés.</p></div></div>`;
 };
 
@@ -1247,7 +1271,8 @@ Object.assign(ACTIONS, {
     const cas = calculCassation(ctx(), el.dataset.annee, regleCassation());
     telecharger(`cassation_${el.dataset.annee}.csv`, versCSV(cas.lignes, [
       { titre: 'Membre', val: l => l.membre.nom }, { titre: 'Épargne', val: 'epargne' }, { titre: 'Remis', val: 'remise' }, { titre: 'Reconduit', val: 'reconduit' },
-      { titre: 'Bénéfice', val: 'benefice' }, { titre: 'Prêt retenu', val: 'pretRetenu' }, { titre: 'Intérêt retenu', val: 'interetRetenu' }, { titre: 'Net à remettre', val: 'net' },
+      { titre: 'Intérêts dus', val: 'detteInteret' }, { titre: 'Retenu sur intérêts', val: 'interetRetenu' }, { titre: 'Reste du remis', val: l => l.remise - l.interetRetenu },
+      { titre: 'Bénéfice', val: 'benefice' }, { titre: 'Prêt dû', val: 'dettePret' }, { titre: 'Retenu sur prêt', val: 'pretRetenu' }, { titre: 'Net à remettre', val: 'net' },
     ]));
   },
   async 'enregistrer-cassation'(el) {
